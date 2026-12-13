@@ -1,6 +1,6 @@
 import Foundation
 
-/// GCMD MCP 서버가 노출하는 5종 로컬 상태·빌드·명령·앱 관리·WDA 스크린샷 도구 스키마 정의입니다.
+/// GCMD MCP 서버가 노출하는 6종 로컬 상태·빌드·명령·앱 관리·WDA 제어·스크린샷 도구 스키마 정의입니다.
 enum ToolDefinitions {
     static var allTools: JSONValue {
         .array([
@@ -8,7 +8,8 @@ enum ToolDefinitions {
             runProjectTool,
             runCommandTool,
             manageAppTool,
-            wdaScreenshotTool
+            wdaScreenshotTool,
+            wdaActTool
         ])
     }
 
@@ -99,7 +100,7 @@ enum ToolDefinitions {
             "name": .string("run_command"),
             "title": .string("Run command"),
             "description": .string(
-                "사용자 macOS 로그인 세션(Keychain·Homebrew·Xcode CLI·LaunchServices 접근 가능)에서 로컬 커맨드라인 명령을 실행합니다. WDA 스크린샷을 가져올 때는 이 도구 대신 wda_screenshot을 사용하세요."
+                "사용자 macOS 로그인 세션(Keychain·Homebrew·Xcode CLI·LaunchServices 접근 가능)에서 로컬 커맨드라인 명령을 실행합니다. WDA 조작에는 wda_act를, 스크린샷 조회에는 wda_screenshot을 사용하세요."
             ),
             "inputSchema": .object([
                 "type": .string("object"),
@@ -227,6 +228,138 @@ enum ToolDefinitions {
                 "readOnlyHint": .bool(true),
                 "destructiveHint": .bool(false),
                 "idempotentHint": .bool(true),
+                "openWorldHint": .bool(true)
+            ])
+        ])
+    }
+
+    /// 5. `wda_act`: WDA 세션 자동 캐싱, 4종 액션 배치 실행(tap/swipe/type_text/wait), 실행 후 자동 스냅샷·UI 요약을 제공합니다.
+    private static var wdaActTool: JSONValue {
+        let desc = "WebDriverAgent(WDA)에서 iOS 기기를 배치 조작(tap, swipe, type_text, wait)하고, "
+            + "세션 및 논리 해상도(pt) 자동 캐싱과 실행 후 스크린샷(선택적 UI 트리 요약)을 한 번에 반환합니다. "
+            + "모든 좌표(x, y, from, to)는 스크린샷 픽셀(px)이 아닌 iOS 논리 포인트(pt) 기준이며, "
+            + "응답 텍스트에 기준 논리 해상도와 스크린샷 픽셀 해상도가 함께 표기됩니다. "
+            + "배치 중간에 액션이 실패하면 즉시 중단하고 실패 시점의 스크린샷을 반환합니다."
+        return .object([
+            "name": .string("wda_act"),
+            "title": .string("WDA act"),
+            "description": .string(desc),
+            "inputSchema": .object([
+                "type": .string("object"),
+                "properties": .object([
+                    "wda_url": .object([
+                        "type": .string("string"),
+                        "description": .string("WDA 베이스 URL (예: http://<wda-host>:8100)")
+                    ]),
+                    "actions": .object([
+                        "type": .string("array"),
+                        "description": .string("순차 실행할 액션 배열 (생략 또는 빈 배열 시 현재 상태 스냅샷만 반환). 지원 type: tap, swipe, type_text, wait"),
+                        "items": .object([
+                            "type": .string("object"),
+                            "properties": .object([
+                                "type": .object([
+                                    "type": .string("string"),
+                                    "enum": .array([
+                                        .string("tap"),
+                                        .string("swipe"),
+                                        .string("type_text"),
+                                        .string("wait")
+                                    ]),
+                                    "description": .string("액션 종류: tap | swipe | type_text | wait")
+                                ]),
+                                "x": .object([
+                                    "type": .string("number"),
+                                    "description": .string("tap X 좌표 (논리 pt)")
+                                ]),
+                                "y": .object([
+                                    "type": .string("number"),
+                                    "description": .string("tap Y 좌표 (논리 pt)")
+                                ]),
+                                "label": .object([
+                                    "type": .string("string"),
+                                    "description": .string("tap 대상 접근성 라벨/이름 (화면에 표시 중인 요소만 네이티브 검색)")
+                                ]),
+                                "match": .object([
+                                    "type": .string("string"),
+                                    "enum": .array([.string("exact"), .string("contains")]),
+                                    "description": .string("label 매칭 방식 (기본값: exact)")
+                                ]),
+                                "from": .object([
+                                    "type": .string("array"),
+                                    "items": .object(["type": .string("number")]),
+                                    "description": .string("swipe 시작 좌표 [x, y] (논리 pt)")
+                                ]),
+                                "to": .object([
+                                    "type": .string("array"),
+                                    "items": .object(["type": .string("number")]),
+                                    "description": .string("swipe 종료 좌표 [x, y] (논리 pt)")
+                                ]),
+                                "duration_ms": .object([
+                                    "type": .string("integer"),
+                                    "description": .string("swipe 이동 시간(ms, 기본값: 300, 범위 50~5000)")
+                                ]),
+                                "text": .object([
+                                    "type": .string("string"),
+                                    "description": .string("type_text로 입력할 문자열")
+                                ]),
+                                "ms": .object([
+                                    "type": .string("integer"),
+                                    "description": .string("wait 대기 시간(ms, 기본값: 300, 범위 0~10000)")
+                                ])
+                            ]),
+                            "required": .array([.string("type")])
+                        ])
+                    ]),
+                    "settle_ms": .object([
+                        "type": .string("integer"),
+                        "description": .string("마지막 액션 완료 후 스냅샷 촬영 전 대기 시간(ms, 기본값: 300, 범위 0~5000)")
+                    ]),
+                    "return_screenshot": .object([
+                        "type": .string("boolean"),
+                        "description": .string("실행 후 스크린샷 자동 반환 여부 (기본값: true)")
+                    ]),
+                    "return_ui_summary": .object([
+                        "type": .string("boolean"),
+                        "description": .string("실행 후 표시 중인 주요 UI 요소 요약(논리 pt 중심 좌표 포함) 반환 여부 (기본값: false)")
+                    ]),
+                    "output_mode": .object([
+                        "type": .string("string"),
+                        "enum": .array([.string("image"), .string("file"), .string("both")]),
+                        "description": .string("스크린샷 반환 방식 (기본값: image)")
+                    ]),
+                    "format": .object([
+                        "type": .string("string"),
+                        "enum": .array([.string("jpeg"), .string("png")]),
+                        "description": .string("스크린샷 포맷 (기본값: jpeg)")
+                    ]),
+                    "max_dimension": .object([
+                        "type": .string("integer"),
+                        "description": .string("스크린샷 긴 변 최대 픽셀 (기본값: 1280, 범위 0~4096)")
+                    ]),
+                    "quality": .object([
+                        "type": .string("integer"),
+                        "description": .string("JPEG 품질 (기본값: 80, 범위 10~100)")
+                    ]),
+                    "save_path": .object([
+                        "type": .string("string"),
+                        "description": .string("output_mode가 file 또는 both일 때 저장 경로 (생략 시 앱 임시 디렉터리)")
+                    ]),
+                    "session_id": .object([
+                        "type": .string("string"),
+                        "description": .string("특정 WDA 세션 ID를 강제 지정할 때만 입력 (생략 시 자동 캐싱 및 복구)")
+                    ]),
+                    "timeout_seconds": .object([
+                        "type": .string("integer"),
+                        "description": .string("WDA HTTP 요청 타임아웃(초, 기본값: 15, 범위 3~60)")
+                    ])
+                ]),
+                "required": .array([.string("wda_url")])
+            ]),
+            "annotations": .object([
+                "title": .string("WDA act"),
+                "readOnlyHint": .bool(false),
+                "destructiveHint": .bool(false),
+                "idempotentHint": .bool(false),
                 "openWorldHint": .bool(true)
             ])
         ])

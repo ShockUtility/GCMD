@@ -25,6 +25,7 @@
 		B2032F6A111DD7BA79D35EBE /* ToolExecutor.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD9DE7615C93B638A9D0898D /* ToolExecutor.swift */; };
 		B77BE4D13B19E4DD5F8A0C04 /* MenuBarPopoverView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD0A9B832081733D1E9D2BDF /* MenuBarPopoverView.swift */; };
 		C8F5817DEEF3C561BAF9B078 /* MCPServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7598402DCEABE2D4D33B50ED /* MCPServer.swift */; };
+		C980504B9C81FEC962C5F9EE /* ToolExecutor+WDAAct.swift in Sources */ = {isa = PBXBuildFile; fileRef = B72A02B40CA201FB8CA32281 /* ToolExecutor+WDAAct.swift */; };
 		CD2C6037837952A452E97976 /* MenuBarApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C2BC057FEFBE8A0A22F078C /* MenuBarApp.swift */; };
 		D7A3C5E956CEF4721832BF8C /* JSONValue.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB7CC849480601A4A4341476 /* JSONValue.swift */; };
 		FDF55FB5196BE765CA6B3955 /* MCPHTTPServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = D6929BBEE0724DE2EEEC0ABD /* MCPHTTPServer.swift */; };
@@ -46,6 +47,7 @@
 		AB7CC849480601A4A4341476 /* JSONValue.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JSONValue.swift; sourceTree = "<group>"; };
 		AD0A9B832081733D1E9D2BDF /* MenuBarPopoverView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuBarPopoverView.swift; sourceTree = "<group>"; };
 		AD9DE7615C93B638A9D0898D /* ToolExecutor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ToolExecutor.swift; sourceTree = "<group>"; };
+		B72A02B40CA201FB8CA32281 /* ToolExecutor+WDAAct.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ToolExecutor+WDAAct.swift"; sourceTree = "<group>"; };
 		C2860857730E1E28E588A16E /* GCMD.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = GCMD.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		D6929BBEE0724DE2EEEC0ABD /* MCPHTTPServer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MCPHTTPServer.swift; sourceTree = "<group>"; };
 		E41B8B86B17965D144A41A25 /* CommandSafetyPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommandSafetyPolicy.swift; sourceTree = "<group>"; };
@@ -124,6 +126,7 @@
 				AD9DE7615C93B638A9D0898D /* ToolExecutor.swift */,
 				E48302EE93DD6EA54945DDFE /* ToolExecutor+AppManagement.swift */,
 				8ABF8427A7A4E4734E088900 /* ToolExecutor+WDA.swift */,
+				B72A02B40CA201FB8CA32281 /* ToolExecutor+WDAAct.swift */,
 			);
 			path = Execution;
 			sourceTree = "<group>";
@@ -257,6 +260,7 @@
 				1199C25AD285F61EEA4493B0 /* ToolDefinitions.swift in Sources */,
 				98E1D90D189EE4D32AA42A11 /* ToolExecutor+AppManagement.swift in Sources */,
 				9A92BCAB7FE078FA9763C1C8 /* ToolExecutor+WDA.swift in Sources */,
+				C980504B9C81FEC962C5F9EE /* ToolExecutor+WDAAct.swift in Sources */,
 				B2032F6A111DD7BA79D35EBE /* ToolExecutor.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

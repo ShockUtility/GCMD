@@ -75,6 +75,22 @@ enum JSONValue: Sendable, Equatable, Codable {
         }
     }
 
+    var doubleValue: Double? {
+        switch self {
+        case .double(let number):
+            return number
+        case .int(let integer):
+            return Double(integer)
+        default:
+            return nil
+        }
+    }
+
+    var arrayValue: [JSONValue]? {
+        if case .array(let list) = self { return list }
+        return nil
+    }
+
     var objectValue: [String: JSONValue]? {
         if case .object(let dict) = self { return dict }
         return nil

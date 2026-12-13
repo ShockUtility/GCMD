@@ -38,9 +38,9 @@ final class WDALatestScreenshotStore: @unchecked Sendable {
     }
 }
 
-/// `ToolExecutor`의 WebDriverAgent(WDA) 스크린샷 조회(`wda_screenshot`) 확장입니다.
+/// `ToolExecutor`의 WebDriverAgent(WDA) 스크린샷 조회(`wda_screenshot`) 및 공용 WDA 유틸리티 확장입니다.
 extension ToolExecutor {
-    private enum ScreenshotFormat: String {
+    enum WDAScreenshotFormat: String {
         case jpeg
         case png
 
@@ -66,13 +66,13 @@ extension ToolExecutor {
         }
     }
 
-    private enum OutputMode: String {
+    enum WDAOutputMode: String {
         case image
         case file
         case both
     }
 
-    private enum SimpleError: Error {
+    enum WDASimpleError: Error {
         case message(String)
 
         var text: String {
@@ -82,7 +82,7 @@ extension ToolExecutor {
         }
     }
 
-    private final class HTTPResponseLatch: @unchecked Sendable {
+    final class WDAHTTPResponseLatch: @unchecked Sendable {
         private let lock = NSLock()
         private let semaphore = DispatchSemaphore(value: 0)
         private var finished = false
@@ -110,11 +110,21 @@ extension ToolExecutor {
         }
     }
 
-    private struct EncodedImage {
+    struct WDAEncodedImage {
         let data: Data
         let width: Int
         let height: Int
-        let format: ScreenshotFormat
+        let format: WDAScreenshotFormat
+    }
+
+    struct WDAScreenshotCaptureOutcome {
+        let encoded: WDAEncodedImage
+        let outputMode: WDAOutputMode
+        let savedPath: String?
+        let latestImageURL: String
+        let sizeLabel: String
+
+        var dimensionLabel: String { "\(encoded.width)x\(encoded.height)" }
     }
 
     static func executeWDAScreenshot(arguments: [String: JSONValue], port: UInt16 = MCPHTTPServer.defaultPort) -> JSONValue {
@@ -129,26 +139,80 @@ extension ToolExecutor {
         }
 
         let formatRaw = (arguments["format"]?.stringValue ?? "jpeg").lowercased()
-        guard let format = ScreenshotFormat(rawValue: formatRaw) else {
+        guard let format = WDAScreenshotFormat(rawValue: formatRaw) else {
             return toolResult(text: "지원하지 않는 format 값입니다(jpeg 또는 png): \(formatRaw)", isError: true)
         }
 
         let outputModeRaw = (arguments["output_mode"]?.stringValue ?? "image").lowercased()
-        guard let outputMode = OutputMode(rawValue: outputModeRaw) else {
+        guard let outputMode = WDAOutputMode(rawValue: outputModeRaw) else {
             return toolResult(text: "지원하지 않는 output_mode 값입니다(image, file, both): \(outputModeRaw)", isError: true)
         }
 
-        let maxDimension = clamp(arguments["max_dimension"]?.intValue ?? 1280, min: 0, max: 4096)
-        let quality = clamp(arguments["quality"]?.intValue ?? 80, min: 10, max: 100)
-        let timeoutSeconds = clamp(arguments["timeout_seconds"]?.intValue ?? 15, min: 3, max: 60)
+        let maxDimension = wdaClamp(arguments["max_dimension"]?.intValue ?? 1280, min: 0, max: 4096)
+        let quality = wdaClamp(arguments["quality"]?.intValue ?? 80, min: 10, max: 100)
+        let timeoutSeconds = wdaClamp(arguments["timeout_seconds"]?.intValue ?? 15, min: 3, max: 60)
 
+        let capture: WDAScreenshotCaptureOutcome
+        switch captureWDAScreenshot(
+            targetURL: targetURL,
+            format: format,
+            outputMode: outputMode,
+            maxDimension: maxDimension,
+            quality: quality,
+            timeoutSeconds: timeoutSeconds,
+            rawSavePath: arguments["save_path"]?.stringValue,
+            port: port
+        ) {
+        case .success(let outcome):
+            capture = outcome
+        case .failure(let error):
+            return toolResult(text: error.text, isError: true)
+        }
+
+        switch capture.outputMode {
+        case .image:
+            let caption = "WDA screenshot captured (\(capture.dimensionLabel), \(capture.encoded.format.mimeType), \(capture.sizeLabel))\nURL: \(capture.latestImageURL)"
+            return toolResult(
+                content: [
+                    imageContent(base64Data: capture.encoded.data.base64EncodedString(), mimeType: capture.encoded.format.mimeType),
+                    textContent(caption)
+                ],
+                isError: false
+            )
+        case .file:
+            let pathText = capture.savedPath ?? ""
+            let caption = "Saved WDA screenshot: \(pathText) (\(capture.dimensionLabel), \(capture.encoded.format.mimeType), \(capture.sizeLabel))\nURL: \(capture.latestImageURL)"
+            return toolResult(text: caption, isError: false)
+        case .both:
+            let pathText = capture.savedPath ?? ""
+            let caption = "WDA screenshot captured & saved: \(pathText) (\(capture.dimensionLabel), \(capture.encoded.format.mimeType), \(capture.sizeLabel))\nURL: \(capture.latestImageURL)"
+            return toolResult(
+                content: [
+                    imageContent(base64Data: capture.encoded.data.base64EncodedString(), mimeType: capture.encoded.format.mimeType),
+                    textContent(caption)
+                ],
+                isError: false
+            )
+        }
+    }
+
+    static func captureWDAScreenshot(
+        targetURL: URL,
+        format: WDAScreenshotFormat,
+        outputMode: WDAOutputMode,
+        maxDimension: Int,
+        quality: Int,
+        timeoutSeconds: Int,
+        rawSavePath: String?,
+        port: UInt16
+    ) -> Result<WDAScreenshotCaptureOutcome, WDASimpleError> {
         let resolvedSavePath: String?
         if outputMode == .file || outputMode == .both {
-            switch resolveAndValidateSavePath(rawSavePath: arguments["save_path"]?.stringValue, format: format) {
+            switch resolveAndValidateSavePath(rawSavePath: rawSavePath, format: format) {
             case .success(let path):
                 resolvedSavePath = path
             case .failure(let error):
-                return toolResult(text: error.text, isError: true)
+                return .failure(error)
             }
         } else {
             resolvedSavePath = nil
@@ -159,15 +223,15 @@ extension ToolExecutor {
         case .success(let data):
             rawImageData = data
         case .failure(let error):
-            return toolResult(text: error.text, isError: true)
+            return .failure(error)
         }
 
-        let encoded: EncodedImage
+        let encoded: WDAEncodedImage
         switch transcodeScreenshot(rawImageData, format: format, maxDimension: maxDimension, quality: quality) {
         case .success(let result):
             encoded = result
         case .failure(let error):
-            return toolResult(text: error.text, isError: true)
+            return .failure(error)
         }
 
         if format == .jpeg {
@@ -181,10 +245,6 @@ extension ToolExecutor {
             WDALatestScreenshotStore.shared.save(jpegData: jpegEncoded.data)
         }
 
-        let sizeLabel = formatByteCount(encoded.data.count)
-        let dimensionLabel = "\(encoded.width)x\(encoded.height)"
-        let latestImageURL = "http://\(MCPHTTPServer.defaultHost):\(port)/screenshots/latest.jpg"
-
         var savedPathDescription: String?
         if let savePath = resolvedSavePath {
             do {
@@ -196,38 +256,54 @@ extension ToolExecutor {
                 try encoded.data.write(to: saveURL, options: .atomic)
                 savedPathDescription = savePath
             } catch {
-                return toolResult(text: "스크린샷 파일 저장 실패(\(savePath)): \(error.localizedDescription)", isError: true)
+                return .failure(.message("스크린샷 파일 저장 실패(\(savePath)): \(error.localizedDescription)"))
             }
         }
 
-        switch outputMode {
-        case .image:
-            let caption = "WDA screenshot captured (\(dimensionLabel), \(format.mimeType), \(sizeLabel))\nURL: \(latestImageURL)"
-            return toolResult(
-                content: [
-                    imageContent(base64Data: encoded.data.base64EncodedString(), mimeType: format.mimeType),
-                    textContent(caption)
-                ],
-                isError: false
-            )
-        case .file:
-            let pathText = savedPathDescription ?? ""
-            let caption = "Saved WDA screenshot: \(pathText) (\(dimensionLabel), \(format.mimeType), \(sizeLabel))\nURL: \(latestImageURL)"
-            return toolResult(text: caption, isError: false)
-        case .both:
-            let pathText = savedPathDescription ?? ""
-            let caption = "WDA screenshot captured & saved: \(pathText) (\(dimensionLabel), \(format.mimeType), \(sizeLabel))\nURL: \(latestImageURL)"
-            return toolResult(
-                content: [
-                    imageContent(base64Data: encoded.data.base64EncodedString(), mimeType: format.mimeType),
-                    textContent(caption)
-                ],
-                isError: false
-            )
-        }
+        let latestImageURL = "http://\(MCPHTTPServer.defaultHost):\(port)/screenshots/latest.jpg"
+        return .success(WDAScreenshotCaptureOutcome(
+            encoded: encoded,
+            outputMode: outputMode,
+            savedPath: savedPathDescription,
+            latestImageURL: latestImageURL,
+            sizeLabel: wdaFormatByteCount(encoded.data.count)
+        ))
     }
 
     // MARK: - URL Normalization
+
+    /// `wda_url`에서 `/screenshot`, `/session/...`, 끝 슬래시를 제거한 정규화된 WDA 베이스 URL을 반환합니다.
+    static func buildWDABaseURL(rawURL: String) -> URL? {
+        let trimmed = rawURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard var components = URLComponents(string: trimmed),
+              let scheme = components.scheme?.lowercased(),
+              scheme == "http" || scheme == "https",
+              let host = components.host,
+              !host.isEmpty else {
+            return nil
+        }
+
+        var normalizedPath = components.path
+        while normalizedPath.contains("//") {
+            normalizedPath = normalizedPath.replacingOccurrences(of: "//", with: "/")
+        }
+        while normalizedPath.hasSuffix("/") {
+            normalizedPath.removeLast()
+        }
+        if let sessionRange = normalizedPath.range(of: "/session/") {
+            normalizedPath = String(normalizedPath[..<sessionRange.lowerBound])
+        }
+        if normalizedPath.hasSuffix("/screenshot") {
+            normalizedPath = String(normalizedPath.dropLast("/screenshot".count))
+        }
+        while normalizedPath.hasSuffix("/") {
+            normalizedPath.removeLast()
+        }
+        components.path = normalizedPath
+        components.query = nil
+        components.fragment = nil
+        return components.url
+    }
 
     /// `wda_url` 끝 슬래시 유무와 `session_id`에 관계없이 중복 슬래시(`//screenshot`) 없는 정규화된 URL을 생성합니다.
     static func buildWDAScreenshotURL(rawURL: String, sessionID: String?) -> URL? {
@@ -273,8 +349,8 @@ extension ToolExecutor {
 
     private static func resolveAndValidateSavePath(
         rawSavePath: String?,
-        format: ScreenshotFormat
-    ) -> Result<String, SimpleError> {
+        format: WDAScreenshotFormat
+    ) -> Result<String, WDASimpleError> {
         let settings = AppSettingsStore.load()
         let isDefaultTempPath: Bool
         let candidatePath: String
@@ -333,10 +409,13 @@ extension ToolExecutor {
 
     // MARK: - WDA HTTP Fetch
 
-    private static func fetchWDAScreenshotData(
-        from url: URL,
+    static func performWDAHTTPRequest(
+        url: URL,
+        method: String = "GET",
+        jsonBody: JSONValue? = nil,
+        accept: String = "application/json",
         timeoutSeconds: Int
-    ) -> Result<Data, SimpleError> {
+    ) -> Result<(Data, HTTPURLResponse), WDASimpleError> {
         let config = URLSessionConfiguration.ephemeral
         config.timeoutIntervalForRequest = TimeInterval(timeoutSeconds)
         config.timeoutIntervalForResource = TimeInterval(timeoutSeconds)
@@ -344,17 +423,25 @@ extension ToolExecutor {
         defer { session.invalidateAndCancel() }
 
         var request = URLRequest(url: url)
-        request.httpMethod = "GET"
-        request.setValue("application/json, image/*", forHTTPHeaderField: "Accept")
+        request.httpMethod = method
+        request.setValue(accept, forHTTPHeaderField: "Accept")
+        if let jsonBody {
+            do {
+                request.httpBody = try JSONEncoder().encode(jsonBody)
+                request.setValue("application/json; charset=utf-8", forHTTPHeaderField: "Content-Type")
+            } catch {
+                return .failure(.message("WDA 요청 JSON 인코딩 실패: \(error.localizedDescription)"))
+            }
+        }
 
-        let latch = HTTPResponseLatch()
+        let latch = WDAHTTPResponseLatch()
         let task = session.dataTask(with: request) { data, response, error in
             if let error {
                 latch.complete(.failure(error))
                 return
             }
             guard let httpResponse = response as? HTTPURLResponse, let data else {
-                latch.complete(.failure(SimpleError.message("WDA로부터 유효한 HTTP 응답을 받지 못했습니다.")))
+                latch.complete(.failure(WDASimpleError.message("WDA로부터 유효한 HTTP 응답을 받지 못했습니다.")))
                 return
             }
             latch.complete(.success((data, httpResponse)))
@@ -363,12 +450,29 @@ extension ToolExecutor {
 
         guard let outcome = latch.wait(timeoutSeconds: timeoutSeconds + 2) else {
             task.cancel()
-            return .failure(.message("WDA 스크린샷 요청 시간이 초과되었습니다(\(timeoutSeconds)초): \(url.absoluteString)"))
+            return .failure(.message("WDA 요청 시간이 초과되었습니다(\(timeoutSeconds)초): \(url.absoluteString)"))
         }
 
         switch outcome {
         case .failure(let error):
             return .failure(.message("WDA 요청 실패(\(url.absoluteString)): \(error.localizedDescription)"))
+        case .success(let pair):
+            return .success(pair)
+        }
+    }
+
+    private static func fetchWDAScreenshotData(
+        from url: URL,
+        timeoutSeconds: Int
+    ) -> Result<Data, WDASimpleError> {
+        switch performWDAHTTPRequest(
+            url: url,
+            method: "GET",
+            accept: "application/json, image/*",
+            timeoutSeconds: timeoutSeconds
+        ) {
+        case .failure(let error):
+            return .failure(error)
         case .success(let (data, httpResponse)):
             guard (200..<300).contains(httpResponse.statusCode) else {
                 let preview = String(data: data.prefix(300), encoding: .utf8) ?? ""
@@ -400,10 +504,10 @@ extension ToolExecutor {
 
     private static func transcodeScreenshot(
         _ rawData: Data,
-        format: ScreenshotFormat,
+        format: WDAScreenshotFormat,
         maxDimension: Int,
         quality: Int
-    ) -> Result<EncodedImage, SimpleError> {
+    ) -> Result<WDAEncodedImage, WDASimpleError> {
         guard let source = CGImageSourceCreateWithData(rawData as CFData, nil) else {
             return .failure(.message("WDA에서 받은 데이터를 이미지로 디코딩하지 못했습니다."))
         }
@@ -450,7 +554,7 @@ extension ToolExecutor {
             return .failure(.message("이미지 인코딩(\(format.mimeType))에 실패했습니다."))
         }
 
-        return .success(EncodedImage(
+        return .success(WDAEncodedImage(
             data: outputData as Data,
             width: image.width,
             height: image.height,
@@ -460,11 +564,11 @@ extension ToolExecutor {
 
     // MARK: - Helpers
 
-    private static func clamp(_ value: Int, min lower: Int, max upper: Int) -> Int {
+    static func wdaClamp(_ value: Int, min lower: Int, max upper: Int) -> Int {
         Swift.min(Swift.max(value, lower), upper)
     }
 
-    private static func formatByteCount(_ bytes: Int) -> String {
+    static func wdaFormatByteCount(_ bytes: Int) -> String {
         if bytes >= 1024 * 1024 {
             let mb = Double(bytes) / (1024.0 * 1024.0)
             return String(format: "%.2f MB", mb)

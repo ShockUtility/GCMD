@@ -17,6 +17,8 @@ enum ToolExecutor {
             return executeManageApp(arguments: arguments)
         case "wda_screenshot":
             return executeWDAScreenshot(arguments: arguments, port: port)
+        case "wda_act":
+            return executeWDAAct(arguments: arguments, port: port)
         default:
             return toolResult(text: "알 수 없는 도구입니다: \(toolName)", isError: true)
         }
