@@ -35,6 +35,7 @@ Register the local server endpoint in your MCP client:
 
 - **Default endpoint**: `http://127.0.0.1:38080/mcp`
 - **With token authentication enabled**: Copy the full endpoint URL directly from **Settings → General & Server**.
+- **Setup Guide Video**: [Watch how to add GCMD as an MCP server in the Gemini app](Resources/guide.mp4)
 
 ## Requirements
 
