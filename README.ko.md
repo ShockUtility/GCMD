@@ -1,0 +1,56 @@
+# GCMD
+
+[English](README.md) | **한국어** | [日本語](README.ja.md)
+
+**GCMD**는 Swift 6와 SwiftUI로 작성된 네이티브 macOS 메뉴바 **MCP(Model Context Protocol) Streamable HTTP 서버**입니다.
+
+사용자의 일반 macOS 로그인 세션에서 동작하여, Gemini 데스크톱 앱 등 샌드박스 제약이 있는 AI 클라이언트가 중첩 샌드박스 오류 없이 Xcode/Swift 프로젝트 빌드, Keychain 코드 서명, 로컬 CLI 실행, macOS 앱 관리를 수행할 수 있게 해줍니다.
+
+## 주요 기능
+
+- **내장 루프백 MCP HTTP 서버**: `Network.framework`(`NWListener`) 기반으로 `127.0.0.1`에만 바인딩됩니다(기본 포트 `38080`, 설정에서 변경 가능).
+- **MCP `2025-06-18` Streamable HTTP 지원**: 표준 메타데이터와 함께 4개 도구를 제공합니다.
+  - `check_status` — 연결 상태, PID, 엔드포인트, 버전, 인증 여부, 폴더별 규칙 조회(읽기 전용).
+  - `run_project` — macOS 프로젝트 빌드 및 실행(`./run.sh`, Xcode, SwiftPM).
+  - `run_command` — macOS 로그인 세션에서 `zsh` 명령 실행(Keychain, Homebrew, Xcode CLI, LaunchServices).
+  - `manage_app` — macOS `.app` 번들 실행·종료·재실행.
+- **폴더별 접근 제어**: 디렉터리별로 **읽기(Read)**, **쓰기(Write)**, **차단(Deny)** 규칙을 지정할 수 있습니다(더 구체적인 경로 우선 적용).
+- **선택적 토큰 인증**: URL 쿼리 파라미터 또는 HTTP 인증 헤더로 로컬 엔드포인트를 보호할 수 있습니다.
+- **메뉴바 UI 및 실시간 다국어**: 실시간 요청 상태, 실행 이력 로그, 일시 차단 토글, 로그인 시 자동 실행, **English**(기본)·**한국어**·**日本語** 즉시 전환을 지원합니다.
+
+## 아키텍처
+
+```text
+MCP 클라이언트 (예: Gemini 데스크톱 앱)
+   └─ POST http://127.0.0.1:38080/mcp
+        ▼
+GCMD.app (macOS 메뉴바 앱 · 사용자 로그인 세션)
+   ├─ 메뉴바 팝오버 & 설정 창 (포트, 토큰 인증, 폴더별 규칙, 언어, 자동 실행)
+   └─ MCP 도구: check_status / run_project / run_command / manage_app
+```
+
+## MCP 클라이언트 등록
+
+사용 중인 MCP 클라이언트에 로컬 서버 엔드포인트를 등록합니다.
+
+- **기본 엔드포인트**: `http://127.0.0.1:38080/mcp`
+- **토큰 인증 사용 시**: **설정 → 일반 및 서버**에서 토큰이 포함된 전체 엔드포인트 URL을 바로 복사해 등록할 수 있습니다.
+
+## 요구 사항
+
+- macOS 15.0 이상
+- Xcode 16 이상 (Swift 6)
+- 선택 사항: `xcodegen`(`project.yml` 수정 시), `xcbeautify`(CLI 빌드 로그 포맷팅)
+
+## 빌드 및 배포
+
+- **Xcode**: `open GCMD.xcodeproj` → `⌘R`
+- **CLI (`./run.sh`)**:
+  - `./run.sh` — Debug 구성으로 빌드 후 실행 (기본값)
+  - `./run.sh --release` — Release 구성으로 빌드 후 실행
+  - `./run.sh --install` — Release 빌드 후 `/Applications/GCMD.app`으로 배포 및 실행
+  - `./run.sh --clean --install` — DerivedData 초기화 후 클린 빌드 및 배포
+  - `./run.sh --no-bump` — 빌드 번호 자동 증가 생략
+  - `./run.sh --no-launch` — 빌드·배포 후 자동 실행 생략
+
+> `project.yml`을 수정한 경우 `xcodegen generate`로 `GCMD.xcodeproj`를 재생성할 수 있습니다.
