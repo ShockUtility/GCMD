@@ -8,12 +8,13 @@
 
 ## 主な機能
 
-- **内蔵ループバック MCP HTTP サーバー**: `Network.framework`（`NWListener`）を使用し、`127.0.0.1` のみにバインドします（デフォルトポート `38080`、設定で変更可能）。
-- **MCP `2025-06-18` Streamable HTTP 対応**: 標準メタデータ付きの 4 つのツールを提供します。
+- **内蔵ループバック MCP HTTP サーバー**: `Network.framework`（`NWListener`）を使用し、`127.0.0.1` のみにバインドします（デフォルトポート `38080`、設定で変更可能）。また、`localhost` 専用の `GET /screenshots/latest.jpg` で最新の WDA スクリーンショットを `image/jpeg` として返します。
+- **MCP `2025-06-18` Streamable HTTP 対応**: 標準メタデータ付きの 5 つのツールを提供します。
   - `check_status` — 接続状態、PID、エンドポイント、バージョン、認証状態、フォルダールールの確認（読み取り専用）。
   - `run_project` — macOS プロジェクトのビルド・実行（`./run.sh`、Xcode、SwiftPM）。
   - `run_command` — macOS ログインセッションでの `zsh` コマンド実行（Keychain、Homebrew、Xcode CLI、LaunchServices）。
   - `manage_app` — macOS `.app` バンドルの起動・終了・再起動。
+  - `wda_screenshot` — WebDriverAgent から iOS スクリーンショットを取得します（`wda_url`、`output_mode`: `image` / `file` / `both`、デフォルト `image`）。デフォルトでは JPEG 画像コンテンツを返し（`file`・`both` 指定時は保存パスも返却）、`save_path` 省略時はアプリの一時ディレクトリ（`FileManager.default.temporaryDirectory`）に保存されます。
 - **フォルダー単位のアクセス制御**: ディレクトリごとに **読み取り（Read）**・**書き込み（Write）**・**拒否（Deny）** を設定できます（より深いパスが優先）。
 - **トークン認証（デフォルトで有効）**: 初回起動時に認証トークンを自動生成し、URL クエリパラメーターまたは HTTP 認証ヘッダーでローカルエンドポイントを保護します（設定でオフにすることも可能）。
 - **メニューバー UI とリアルタイム多言語対応**: リアルタイムの実行状態、履歴ログ、一時停止トグル、ログイン時自動起動、**English**（デフォルト）・**한국어**・**日本語**の即時切り替えに対応しています。
@@ -22,11 +23,12 @@
 
 ```text
 MCP クライアント（例: Gemini デスクトップアプリ）
-   └─ POST http://127.0.0.1:38080/mcp
+   ├─ POST http://127.0.0.1:38080/mcp
+   └─ GET  http://127.0.0.1:38080/screenshots/latest.jpg  （localhost 専用 image/jpeg）
         ▼
 GCMD.app（macOS メニューバーアプリ · ユーザーログインセッション）
    ├─ メニューバーポップオーバー & 設定画面（ポート、トークン認証、フォルダールール、言語、自動起動）
-   └─ MCP ツール: check_status / run_project / run_command / manage_app
+   └─ MCP ツール: check_status / run_project / run_command / manage_app / wda_screenshot
 ```
 
 ## MCP クライアントへの登録
@@ -35,6 +37,7 @@ GCMD.app（macOS メニューバーアプリ · ユーザーログインセッ�
 
 - **デフォルト（トークン認証オン）**: **設定 → 一般・サーバー**から自動生成されたトークン付きのエンドポイント URL をそのままコピーして登録してください。
 - **トークン認証をオフにした場合**: `http://127.0.0.1:38080/mcp`
+- **WDA スクリーンショット使用例（Gemini アプリ）**: `@GCMD http://<wda-host>:8100 から output_mode both で iPhone 画面をキャプチャして。`
 
 ![Gemini MCP セットアップガイド](Resources/guide.webp)
 
