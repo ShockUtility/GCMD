@@ -177,7 +177,7 @@ enum ToolDefinitions {
             + "MCP 표준 이미지 콘텐츠(JPEG/PNG)로 반환합니다. WDA 스크린샷을 확인하거나 화면 상태를 시각적으로 분석할 때는 "
             + "run_command로 직접 요청하지 말고 반드시 이 도구를 사용하세요. "
             + "필요 시 리사이즈·JPEG 압축으로 토큰과 응답 크기를 줄이거나, 이미지 렌더링이 지원되지 않는 클라이언트를 위해 "
-            + "로컬 파일로 저장할 수 있습니다."
+            + "로컬 파일로 저장할 수 있으며, 텍스트 결과에 최신 이미지의 로컬 HTTP URL(http://127.0.0.1:38080/screenshots/latest.jpg)을 함께 반환합니다."
         return .object([
             "name": .string("wda_screenshot"),
             "title": .string("WDA screenshot"),

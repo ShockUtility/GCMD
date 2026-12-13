@@ -3,6 +3,41 @@ import Foundation
 import ImageIO
 import UniformTypeIdentifiers
 
+/// 최근 캡처된 WDA 스크린샷(JPEG)을 안전하게 보관하고 `/screenshots/latest.jpg`에만 제공하는 스레드 안전 저장소입니다.
+final class WDALatestScreenshotStore: @unchecked Sendable {
+    static let shared = WDALatestScreenshotStore()
+
+    private let lock = NSLock()
+    private var latestJPEGData: Data?
+    private let latestFileURL: URL = FileManager.default.temporaryDirectory
+        .appending(path: "gcmd-wda-latest.jpg")
+
+    private init() {}
+
+    func save(jpegData: Data) {
+        lock.lock()
+        latestJPEGData = jpegData
+        lock.unlock()
+        try? jpegData.write(to: latestFileURL, options: .atomic)
+    }
+
+    func loadJPEG() -> Data? {
+        lock.lock()
+        let cached = latestJPEGData
+        lock.unlock()
+        if let cached, !cached.isEmpty {
+            return cached
+        }
+        guard let fileData = try? Data(contentsOf: latestFileURL), !fileData.isEmpty else {
+            return nil
+        }
+        lock.lock()
+        latestJPEGData = fileData
+        lock.unlock()
+        return fileData
+    }
+}
+
 /// `ToolExecutor`의 WebDriverAgent(WDA) 스크린샷 조회(`wda_screenshot`) 확장입니다.
 extension ToolExecutor {
     private enum ScreenshotFormat: String {
@@ -82,7 +117,7 @@ extension ToolExecutor {
         let format: ScreenshotFormat
     }
 
-    static func executeWDAScreenshot(arguments: [String: JSONValue]) -> JSONValue {
+    static func executeWDAScreenshot(arguments: [String: JSONValue], port: UInt16 = MCPHTTPServer.defaultPort) -> JSONValue {
         guard let rawURL = arguments["wda_url"]?.stringValue,
               !rawURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             return toolResult(text: "필수 인자 'wda_url'이 누락되었습니다.", isError: true)
@@ -135,8 +170,20 @@ extension ToolExecutor {
             return toolResult(text: error.text, isError: true)
         }
 
+        if format == .jpeg {
+            WDALatestScreenshotStore.shared.save(jpegData: encoded.data)
+        } else if case .success(let jpegEncoded) = transcodeScreenshot(
+            rawImageData,
+            format: .jpeg,
+            maxDimension: maxDimension,
+            quality: quality
+        ) {
+            WDALatestScreenshotStore.shared.save(jpegData: jpegEncoded.data)
+        }
+
         let sizeLabel = formatByteCount(encoded.data.count)
         let dimensionLabel = "\(encoded.width)x\(encoded.height)"
+        let latestImageURL = "http://\(MCPHTTPServer.defaultHost):\(port)/screenshots/latest.jpg"
 
         var savedPathDescription: String?
         if let savePath = resolvedSavePath {
@@ -155,7 +202,7 @@ extension ToolExecutor {
 
         switch outputMode {
         case .image:
-            let caption = "WDA screenshot captured (\(dimensionLabel), \(format.mimeType), \(sizeLabel))"
+            let caption = "WDA screenshot captured (\(dimensionLabel), \(format.mimeType), \(sizeLabel))\nURL: \(latestImageURL)"
             return toolResult(
                 content: [
                     imageContent(base64Data: encoded.data.base64EncodedString(), mimeType: format.mimeType),
@@ -165,11 +212,11 @@ extension ToolExecutor {
             )
         case .file:
             let pathText = savedPathDescription ?? ""
-            let caption = "Saved WDA screenshot: \(pathText) (\(dimensionLabel), \(format.mimeType), \(sizeLabel))"
+            let caption = "Saved WDA screenshot: \(pathText) (\(dimensionLabel), \(format.mimeType), \(sizeLabel))\nURL: \(latestImageURL)"
             return toolResult(text: caption, isError: false)
         case .both:
             let pathText = savedPathDescription ?? ""
-            let caption = "WDA screenshot captured & saved: \(pathText) (\(dimensionLabel), \(format.mimeType), \(sizeLabel))"
+            let caption = "WDA screenshot captured & saved: \(pathText) (\(dimensionLabel), \(format.mimeType), \(sizeLabel))\nURL: \(latestImageURL)"
             return toolResult(
                 content: [
                     imageContent(base64Data: encoded.data.base64EncodedString(), mimeType: format.mimeType),

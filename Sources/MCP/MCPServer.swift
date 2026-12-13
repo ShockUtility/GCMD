@@ -134,7 +134,7 @@ enum MCPServer {
         let summary = summarizeRequest(toolName: toolName, arguments: toolArgs)
         context.onRequestStarted(toolName, summary)
         let started = ContinuousClock.now
-        let result = ToolExecutor.execute(toolName: toolName, arguments: toolArgs)
+        let result = ToolExecutor.execute(toolName: toolName, arguments: toolArgs, port: context.port)
         let elapsed = started.duration(to: ContinuousClock.now)
         let durationSeconds = Double(elapsed.components.seconds) + (Double(elapsed.components.attoseconds) / 1e18)
 

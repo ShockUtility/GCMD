@@ -3,7 +3,11 @@ import Foundation
 
 /// MCP `tools/call` 요청을 일반 macOS 로그인 세션에서 직접 실행하고 표준 `content` + `isError` 페이로드로 응답합니다.
 enum ToolExecutor {
-    static func execute(toolName: String, arguments: [String: JSONValue]) -> JSONValue {
+    static func execute(
+        toolName: String,
+        arguments: [String: JSONValue],
+        port: UInt16 = MCPHTTPServer.defaultPort
+    ) -> JSONValue {
         switch toolName {
         case "run_project":
             return executeRunProject(arguments: arguments)
@@ -12,7 +16,7 @@ enum ToolExecutor {
         case "manage_app":
             return executeManageApp(arguments: arguments)
         case "wda_screenshot":
-            return executeWDAScreenshot(arguments: arguments)
+            return executeWDAScreenshot(arguments: arguments, port: port)
         default:
             return toolResult(text: "알 수 없는 도구입니다: \(toolName)", isError: true)
         }

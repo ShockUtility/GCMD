@@ -177,8 +177,9 @@ final class MCPHTTPServer: @unchecked Sendable {
 
             switch Self.parseRequest(from: accumulated) {
             case .complete(let request):
+                let isLoopbackClient = Self.isLoopbackEndpoint(connection.endpoint)
                 self.workerQueue.async {
-                    let responseData = self.route(request: request)
+                    let responseData = self.route(request: request, isLoopbackClient: isLoopbackClient)
                     self.sendAndClose(responseData, over: connection)
                 }
             case .incomplete:
@@ -269,7 +270,7 @@ final class MCPHTTPServer: @unchecked Sendable {
 
     // MARK: - Routing
 
-    private func route(request: HTTPRequest) -> Data {
+    private func route(request: HTTPRequest, isLoopbackClient: Bool) -> Data {
         if let origin = request.headers["origin"], !Self.isAllowedOrigin(origin) {
             return Self.buildHTTPResponse(
                 status: "403 Forbidden",
@@ -306,6 +307,41 @@ final class MCPHTTPServer: @unchecked Sendable {
                 status: "200 OK",
                 contentType: "application/json; charset=utf-8",
                 body: body
+            )
+        }
+
+        if request.path == "/screenshots/latest.jpg" {
+            guard request.method == "GET" else {
+                return Self.buildHTTPResponse(
+                    status: "405 Method Not Allowed",
+                    contentType: "application/json; charset=utf-8",
+                    extraHeaders: ["Allow": "GET"],
+                    body: Data(#"{"error":"Method not allowed"}"#.utf8)
+                )
+            }
+            guard isLoopbackClient, Self.isLoopbackHostHeader(request.headers["host"]) else {
+                return Self.buildHTTPResponse(
+                    status: "403 Forbidden",
+                    contentType: "application/json; charset=utf-8",
+                    body: Data(#"{"error":"Forbidden: localhost only"}"#.utf8)
+                )
+            }
+            guard let jpegData = WDALatestScreenshotStore.shared.loadJPEG() else {
+                return Self.buildHTTPResponse(
+                    status: "404 Not Found",
+                    contentType: "application/json; charset=utf-8",
+                    extraHeaders: ["Cache-Control": "no-store"],
+                    body: Data(#"{"error":"No screenshot available"}"#.utf8)
+                )
+            }
+            return Self.buildHTTPResponse(
+                status: "200 OK",
+                contentType: "image/jpeg",
+                extraHeaders: [
+                    "Cache-Control": "no-store, no-cache, must-revalidate",
+                    "X-Content-Type-Options": "nosniff"
+                ],
+                body: jpegData
             )
         }
 
@@ -439,6 +475,36 @@ final class MCPHTTPServer: @unchecked Sendable {
             return false
         }
         return host == "127.0.0.1" || host == "localhost" || host == "::1"
+    }
+
+    private static func isLoopbackEndpoint(_ endpoint: NWEndpoint) -> Bool {
+        guard case .hostPort(let host, _) = endpoint else {
+            return false
+        }
+        switch host {
+        case .ipv4(let address):
+            return address == .loopback
+        case .ipv6(let address):
+            if address == .loopback { return true }
+            if let mapped = address.asIPv4 { return mapped == .loopback }
+            return false
+        case .name(let name, _):
+            let lower = name.lowercased()
+            return lower == "127.0.0.1" || lower == "localhost" || lower == "::1"
+        @unknown default:
+            return false
+        }
+    }
+
+    private static func isLoopbackHostHeader(_ hostHeader: String?) -> Bool {
+        guard let raw = hostHeader?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else {
+            return true
+        }
+        let lower = raw.lowercased()
+        if lower == "127.0.0.1" || lower.hasPrefix("127.0.0.1:") { return true }
+        if lower == "localhost" || lower.hasPrefix("localhost:") { return true }
+        if lower == "[::1]" || lower.hasPrefix("[::1]:") { return true }
+        return false
     }
 
     private static func buildHTTPResponse(
