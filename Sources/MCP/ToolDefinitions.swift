@@ -217,7 +217,7 @@ enum ToolDefinitions {
                     ]),
                     "save_path": .object([
                         "type": .string("string"),
-                        "description": .string("output_mode가 file 또는 both일 때 저장할 경로 (생략 시 /tmp/gcmd-wda-screenshot-<timestamp>.<ext>)")
+                        "description": .string("output_mode가 file 또는 both일 때 저장할 경로 (생략 시 앱 임시 디렉터리에 gcmd-wda-screenshot-<timestamp>.<ext>로 저장)")
                     ])
                 ]),
                 "required": .array([.string("wda_url")])

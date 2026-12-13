@@ -238,10 +238,12 @@ extension ToolExecutor {
         } else {
             isDefaultTempPath = true
             let timestamp = Int(Date().timeIntervalSince1970 * 1000)
-            candidatePath = "/tmp/gcmd-wda-screenshot-\(timestamp).\(format.fileExtension)"
+            let fileName = "gcmd-wda-screenshot-\(timestamp).\(format.fileExtension)"
+            let tempFileURL = FileManager.default.temporaryDirectory.appending(path: fileName)
+            candidatePath = PathAccessPolicy.normalizePath(tempFileURL.path(percentEncoded: false))
         }
 
-        // 기본 /tmp 저장 경로(및 실경로 /private/tmp)는 명시적 금지 규칙이 없는 한 쓰기를 허용합니다.
+        // 앱 임시 디렉터리(및 /tmp, /private/tmp)는 명시적 금지 규칙이 없는 한 쓰기를 허용합니다.
         if isDefaultTempPath || isSafeTempScreenshotPath(candidatePath) {
             if isExplicitlyDeniedTempPath(candidatePath, settings: settings) {
                 return .failure(.message("접근 권한 차단: 임시 경로가 명시적으로 금지되어 있습니다: \(candidatePath)"))
@@ -257,10 +259,15 @@ extension ToolExecutor {
 
     private static func isSafeTempScreenshotPath(_ normalizedPath: String) -> Bool {
         let realPath = URL(filePath: normalizedPath).resolvingSymlinksInPath().path(percentEncoded: false)
-        let allowedRoots = ["/tmp", "/private/tmp"]
+        let appTempNormalized = PathAccessPolicy.normalizePath(
+            FileManager.default.temporaryDirectory.path(percentEncoded: false)
+        )
+        let appTempReal = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().path(percentEncoded: false)
+        let allowedRoots = [appTempNormalized, appTempReal, "/tmp", "/private/tmp"]
         return allowedRoots.contains { root in
-            normalizedPath == root || normalizedPath.hasPrefix(root + "/")
-                || realPath == root || realPath.hasPrefix(root + "/")
+            let cleanRoot = PathAccessPolicy.normalizePath(root)
+            return normalizedPath == cleanRoot || normalizedPath.hasPrefix(cleanRoot + "/")
+                || realPath == cleanRoot || realPath.hasPrefix(cleanRoot + "/")
         }
     }
 
