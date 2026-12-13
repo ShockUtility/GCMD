@@ -239,7 +239,9 @@ enum ToolDefinitions {
             + "세션 및 논리 해상도(pt) 자동 캐싱과 실행 후 스크린샷(선택적 UI 트리 요약)을 한 번에 반환합니다. "
             + "모든 좌표(x, y, from, to)는 스크린샷 픽셀(px)이 아닌 iOS 논리 포인트(pt) 기준이며, "
             + "응답 텍스트에 기준 논리 해상도와 스크린샷 픽셀 해상도가 함께 표기됩니다. "
-            + "배치 중간에 액션이 실패하면 즉시 중단하고 실패 시점의 스크린샷을 반환합니다."
+            + "예측 가능한 액션은 한 호출에 5~10개씩 최대한 묶어 보내세요. 기본값은 스크린샷 없이 UI 요약만 반환하므로, "
+            + "스크린샷(return_screenshot: true)은 시각 확인이 꼭 필요한 마일스톤에서만 켜세요. "
+            + "배치 중간에 액션이 실패하면 즉시 중단합니다."
         return .object([
             "name": .string("wda_act"),
             "title": .string("WDA act"),
@@ -316,11 +318,15 @@ enum ToolDefinitions {
                     ]),
                     "return_screenshot": .object([
                         "type": .string("boolean"),
-                        "description": .string("실행 후 스크린샷 자동 반환 여부 (기본값: true)")
+                        "description": .string("실행 후 스크린샷 자동 반환 여부 (기본값: false — 시각 확인이 필요한 마일스톤에서만 true)")
                     ]),
                     "return_ui_summary": .object([
                         "type": .string("boolean"),
-                        "description": .string("실행 후 표시 중인 주요 UI 요소 요약(논리 pt 중심 좌표 포함) 반환 여부 (기본값: false)")
+                        "description": .string("실행 후 표시 중인 주요 UI 요소 요약(논리 pt 중심 좌표 포함) 반환 여부 (기본값: true)")
+                    ]),
+                    "ui_summary_limit": .object([
+                        "type": .string("integer"),
+                        "description": .string("UI 요약 최대 요소 수 (기본값: 40, 범위 1~120)")
                     ]),
                     "output_mode": .object([
                         "type": .string("string"),
@@ -334,11 +340,11 @@ enum ToolDefinitions {
                     ]),
                     "max_dimension": .object([
                         "type": .string("integer"),
-                        "description": .string("스크린샷 긴 변 최대 픽셀 (기본값: 1280, 범위 0~4096)")
+                        "description": .string("스크린샷 긴 변 최대 픽셀 (기본값: 960, 범위 0~4096)")
                     ]),
                     "quality": .object([
                         "type": .string("integer"),
-                        "description": .string("JPEG 품질 (기본값: 80, 범위 10~100)")
+                        "description": .string("JPEG 품질 (기본값: 65, 범위 10~100)")
                     ]),
                     "save_path": .object([
                         "type": .string("string"),

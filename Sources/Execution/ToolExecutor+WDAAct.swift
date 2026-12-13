@@ -102,8 +102,9 @@ extension ToolExecutor {
         }
 
         let settleMs = wdaClamp(arguments["settle_ms"]?.intValue ?? 300, min: 0, max: 5000)
-        let returnScreenshot = arguments["return_screenshot"]?.boolValue ?? true
-        let returnUISummary = arguments["return_ui_summary"]?.boolValue ?? false
+        let returnScreenshot = arguments["return_screenshot"]?.boolValue ?? false
+        let returnUISummary = arguments["return_ui_summary"]?.boolValue ?? true
+        let uiSummaryLimit = wdaClamp(arguments["ui_summary_limit"]?.intValue ?? 40, min: 1, max: 120)
         let timeoutSeconds = wdaClamp(arguments["timeout_seconds"]?.intValue ?? 15, min: 3, max: 60)
 
         let formatRaw = (arguments["format"]?.stringValue ?? "jpeg").lowercased()
@@ -116,10 +117,11 @@ extension ToolExecutor {
             return toolResult(text: "지원하지 않는 output_mode 값입니다(image, file, both): \(outputModeRaw)", isError: true)
         }
 
-        let maxDimension = wdaClamp(arguments["max_dimension"]?.intValue ?? 1280, min: 0, max: 4096)
-        let quality = wdaClamp(arguments["quality"]?.intValue ?? 80, min: 10, max: 100)
+        let maxDimension = wdaClamp(arguments["max_dimension"]?.intValue ?? 960, min: 0, max: 4096)
+        let quality = wdaClamp(arguments["quality"]?.intValue ?? 65, min: 10, max: 100)
         let rawSavePath = arguments["save_path"]?.stringValue
 
+        let totalStarted = ContinuousClock.now
         var sessionEntry: WDASessionCache.Entry
         switch resolveWDASession(baseURL: baseURL, explicitSessionID: sessionOverride, timeoutSeconds: timeoutSeconds) {
         case .success(let entry):
@@ -128,11 +130,14 @@ extension ToolExecutor {
             return toolResult(text: error.text, isError: true)
         }
 
+        let sessionMs = elapsedMs(since: totalStarted)
         var completedDescriptions: [String] = []
         var failedMessage: String?
+        let actionsStarted = ContinuousClock.now
 
         for (index, action) in parsedActions.enumerated() {
             let stepNumber = index + 1
+            let stepStarted = ContinuousClock.now
             let stepOutcome = runActionWithSessionRecovery(
                 action: action,
                 baseURL: baseURL,
@@ -142,7 +147,7 @@ extension ToolExecutor {
             )
             switch stepOutcome {
             case .success:
-                completedDescriptions.append("#\(stepNumber) \(action.shortDescription)")
+                completedDescriptions.append("#\(stepNumber) \(action.shortDescription) \(elapsedMs(since: stepStarted))ms")
             case .failure(let error):
                 failedMessage = "Step \(stepNumber)/\(parsedActions.count) 실패 [\(action.shortDescription)]: \(error.text)"
                 break
@@ -152,9 +157,11 @@ extension ToolExecutor {
             }
         }
 
+        let actionsMs = elapsedMs(since: actionsStarted)
         if !parsedActions.isEmpty, settleMs > 0 {
             Thread.sleep(forTimeInterval: Double(settleMs) / 1000.0)
         }
+        let screenshotStarted = ContinuousClock.now
 
         var captureOutcome: WDAScreenshotCaptureOutcome?
         var captureWarning: String?
@@ -178,10 +185,12 @@ extension ToolExecutor {
             }
         }
 
+        let screenshotMs = returnScreenshot ? elapsedMs(since: screenshotStarted) : 0
+        let summaryStarted = ContinuousClock.now
         var uiSummaryText: String?
         var uiSummaryWarning: String?
         if returnUISummary {
-            switch fetchCompactUISummary(baseURL: baseURL, sessionID: sessionEntry.sessionID, timeoutSeconds: timeoutSeconds) {
+            switch fetchCompactUISummary(baseURL: baseURL, sessionID: sessionEntry.sessionID, timeoutSeconds: timeoutSeconds, limit: uiSummaryLimit) {
             case .success(let summary):
                 uiSummaryText = summary
             case .failure(let error):
@@ -189,7 +198,9 @@ extension ToolExecutor {
             }
         }
 
+        let summaryMs = returnUISummary ? elapsedMs(since: summaryStarted) : 0
         var lines: [String] = []
+        lines.append("Timing: total \(elapsedMs(since: totalStarted))ms (session \(sessionMs)ms, actions \(actionsMs)ms, settle \(parsedActions.isEmpty ? 0 : settleMs)ms, screenshot \(screenshotMs)ms, ui_summary \(summaryMs)ms)")
         if let failedMessage {
             lines.append("Status: FAILED (\(completedDescriptions.count)/\(parsedActions.count) completed)")
             lines.append("Error: \(failedMessage)")
@@ -604,7 +615,8 @@ extension ToolExecutor {
     private static func fetchCompactUISummary(
         baseURL: URL,
         sessionID: String,
-        timeoutSeconds: Int
+        timeoutSeconds: Int,
+        limit: Int = 40
     ) -> Result<String, WDASimpleError> {
         let encodedSID = encodePathSegment(sessionID)
         let candidatePaths = [
@@ -629,7 +641,7 @@ extension ToolExecutor {
                     continue
                 }
                 var collected: [String] = []
-                collectVisibleUIElements(node: root, into: &collected, limit: 80)
+                collectVisibleUIElements(node: root, into: &collected, limit: limit)
                 if collected.isEmpty {
                     return .success("(표시 중인 주요 접근성 요소 없음)")
                 }
@@ -676,7 +688,7 @@ extension ToolExecutor {
                 let cy = Int((y + h / 2.0).rounded())
                 var entry = "[\(results.count + 1)] \(shortType)"
                 if !displayLabel.isEmpty {
-                    let clipped = displayLabel.count > 40 ? String(displayLabel.prefix(40)) + "…" : displayLabel
+                    let clipped = displayLabel.count > 28 ? String(displayLabel.prefix(28)) + "…" : displayLabel
                     entry += " \"\(clipped)\""
                 }
                 if !valueStr.isEmpty && valueStr != displayLabel {
@@ -684,7 +696,9 @@ extension ToolExecutor {
                     entry += " val=\(clippedVal)"
                 }
                 entry += " @(\(cx), \(cy))"
-                results.append(entry)
+                if !results.contains(where: { $0.hasSuffix(String(entry.drop(while: { $0 != " " }))) }) {
+                    results.append(entry)
+                }
             }
         }
 
@@ -697,6 +711,12 @@ extension ToolExecutor {
     }
 
     // MARK: - Helpers
+
+    private static func elapsedMs(since start: ContinuousClock.Instant) -> Int {
+        let duration = start.duration(to: ContinuousClock.now)
+        return Int(duration.components.seconds) * 1000
+            + Int(duration.components.attoseconds / 1_000_000_000_000_000)
+    }
 
     private static func appendWDAPath(_ baseURL: URL, path: String) -> URL? {
         guard var components = URLComponents(url: baseURL, resolvingAgainstBaseURL: false) else {

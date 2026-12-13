@@ -260,7 +260,7 @@ extension ToolExecutor {
             }
         }
 
-        let latestImageURL = "http://\(MCPHTTPServer.defaultHost):\(port)/screenshots/latest.jpg"
+        let latestImageURL = "http://\(MCPHTTPServer.defaultHost):\(port)/screenshots/latest.jpg?t=\(Int(Date().timeIntervalSince1970 * 1000))"
         return .success(WDAScreenshotCaptureOutcome(
             encoded: encoded,
             outputMode: outputMode,
