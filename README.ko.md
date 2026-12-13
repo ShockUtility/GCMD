@@ -35,7 +35,8 @@ GCMD.app (macOS 메뉴바 앱 · 사용자 로그인 세션)
 
 - **기본 엔드포인트**: `http://127.0.0.1:38080/mcp`
 - **토큰 인증 사용 시**: **설정 → 일반 및 서버**에서 토큰이 포함된 전체 엔드포인트 URL을 바로 복사해 등록할 수 있습니다.
-- **설정 가이드 영상**: [Gemini 앱에 GCMD를 MCP 서버로 추가하는 방법 보기](Resources/guide.mp4)
+
+![Gemini MCP 설정 가이드](Resources/guide.webp)
 
 ## 요구 사항
 
