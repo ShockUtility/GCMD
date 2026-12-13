@@ -340,11 +340,11 @@ enum ToolDefinitions {
                     ]),
                     "max_dimension": .object([
                         "type": .string("integer"),
-                        "description": .string("스크린샷 긴 변 최대 픽셀 (기본값: 960, 범위 0~4096)")
+                        "description": .string("스크린샷 긴 변 최대 픽셀 (기본값: 1280, 범위 0~4096)")
                     ]),
                     "quality": .object([
                         "type": .string("integer"),
-                        "description": .string("JPEG 품질 (기본값: 65, 범위 10~100)")
+                        "description": .string("JPEG 품질 (기본값: 80, 범위 10~100)")
                     ]),
                     "save_path": .object([
                         "type": .string("string"),

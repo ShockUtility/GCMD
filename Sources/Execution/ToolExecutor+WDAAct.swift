@@ -117,8 +117,8 @@ extension ToolExecutor {
             return toolResult(text: "지원하지 않는 output_mode 값입니다(image, file, both): \(outputModeRaw)", isError: true)
         }
 
-        let maxDimension = wdaClamp(arguments["max_dimension"]?.intValue ?? 960, min: 0, max: 4096)
-        let quality = wdaClamp(arguments["quality"]?.intValue ?? 65, min: 10, max: 100)
+        let maxDimension = wdaClamp(arguments["max_dimension"]?.intValue ?? 1280, min: 0, max: 4096)
+        let quality = wdaClamp(arguments["quality"]?.intValue ?? 80, min: 10, max: 100)
         let rawSavePath = arguments["save_path"]?.stringValue
 
         let totalStarted = ContinuousClock.now
