@@ -15,7 +15,7 @@ It runs inside your regular macOS login session so AI desktop clients running in
   - `run_command` — Runs `zsh` commands in your macOS login session (Keychain, Homebrew, Xcode CLI, LaunchServices).
   - `manage_app` — Launches, terminates, or restarts macOS `.app` bundles.
 - **Per-Folder Access Control**: Configure **Read**, **Write**, or **Deny** rules per directory (most-specific path wins).
-- **Optional Token Authentication**: Protect the local endpoint with a generated token via URL query parameter or HTTP authentication header.
+- **Token Authentication (Enabled by Default)**: Automatically generates a local auth token on first launch to protect the endpoint via URL query parameter or HTTP authentication header (can be toggled off in Settings).
 - **Menu Bar UI & Live Localization**: Real-time request status, execution history log, instant pause/resume, Launch at Login, and live switching between **English** (default), **한국어**, and **日本語**.
 
 ## Architecture
@@ -33,8 +33,8 @@ GCMD.app (macOS Menu Bar App · User Login Session)
 
 Register the local server endpoint in your MCP client:
 
-- **Default endpoint**: `http://127.0.0.1:38080/mcp`
-- **With token authentication enabled**: Copy the full endpoint URL directly from **Settings → General & Server**.
+- **Default (Token Auth Enabled)**: Copy the full endpoint URL (including the generated token) directly from **Settings → General & Server**.
+- **If Token Auth is disabled**: `http://127.0.0.1:38080/mcp`
 
 ![Gemini MCP Setup Guide](Resources/guide.webp)
 

@@ -232,8 +232,8 @@ enum L10n {
     static func requireAuthToken(_ lang: AppLanguage) -> String {
         switch lang {
         case .english: return "Require Auth Token"
-        case .korean: return "토큰 인증 사용"
-        case .japanese: return "トークン認証を使用"
+        case .korean: return "토큰 인증"
+        case .japanese: return "トークン認証"
         }
     }
 

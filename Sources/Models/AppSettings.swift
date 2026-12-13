@@ -65,7 +65,7 @@ struct AppSettings: Codable, Equatable, Sendable {
         folderRules: [FolderAccessRule],
         defaultCommandTimeoutSeconds: Int,
         maxLogCount: Int,
-        requireAuthToken: Bool = false,
+        requireAuthToken: Bool = true,
         authToken: String = AppSettings.generateAuthToken()
     ) {
         self.port = port
@@ -85,7 +85,7 @@ struct AppSettings: Codable, Equatable, Sendable {
             ?? Self.defaultFolderRules()
         defaultCommandTimeoutSeconds = try container.decodeIfPresent(Int.self, forKey: .defaultCommandTimeoutSeconds) ?? 300
         maxLogCount = try container.decodeIfPresent(Int.self, forKey: .maxLogCount) ?? 30
-        requireAuthToken = try container.decodeIfPresent(Bool.self, forKey: .requireAuthToken) ?? false
+        requireAuthToken = try container.decodeIfPresent(Bool.self, forKey: .requireAuthToken) ?? true
         let decodedToken = try container.decodeIfPresent(String.self, forKey: .authToken) ?? ""
         authToken = decodedToken.isEmpty ? Self.generateAuthToken() : decodedToken
     }
@@ -114,7 +114,7 @@ struct AppSettings: Codable, Equatable, Sendable {
             folderRules: defaultFolderRules(),
             defaultCommandTimeoutSeconds: 300,
             maxLogCount: 30,
-            requireAuthToken: false,
+            requireAuthToken: true,
             authToken: generateAuthToken()
         )
     }
