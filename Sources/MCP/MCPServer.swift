@@ -90,7 +90,8 @@ enum MCPServer {
             ? requestedVersion
             : "2025-03-26"
         let guide = "macOS 로컬 프로젝트 빌드(./run.sh), Keychain 코드 서명, "
-            + "앱 실행·종료 및 로컬 명령 실행을 담당하는 GCMD MCP 서버입니다. "
+            + "앱 실행·종료, 로컬 명령 실행 및 WDA 스크린샷 캡처를 담당하는 GCMD MCP 서버입니다. "
+            + "WDA 스크린샷 조회 시에는 `run_command` 대신 `wda_screenshot` 도구를 사용하세요. "
             + "사용자가 추가 지시나 파라미터 없이 호출하면 `check_status` 도구를 호출해 현재 접속 상태를 반환하세요."
         return makeSuccessResponse(
             id: id,
@@ -162,19 +163,34 @@ enum MCPServer {
             let action = arguments["action"]?.stringValue ?? ""
             let target = arguments["target"]?.stringValue ?? ""
             return "\(action) · \(URL(filePath: target).lastPathComponent)"
+        case "wda_screenshot":
+            let rawURL = arguments["wda_url"]?.stringValue ?? ""
+            let hostLabel = URL(string: rawURL)?.host() ?? rawURL
+            let format = (arguments["format"]?.stringValue ?? "jpeg").lowercased()
+            let mode = (arguments["output_mode"]?.stringValue ?? "image").lowercased()
+            return "\(hostLabel) (\(format), \(mode))"
         default:
             return toolName
         }
     }
 
     private static func extractTextPreview(from toolResult: JSONValue) -> String {
-        if case .array(let items) = toolResult["content"],
-           let firstText = items.first?["text"]?.stringValue {
+        guard case .array(let items) = toolResult["content"] else {
+            return ""
+        }
+        if let textBlock = items.first(where: { $0["type"]?.stringValue == "text" }),
+           let firstText = textBlock["text"]?.stringValue {
             let trimmed = firstText.trimmingCharacters(in: .whitespacesAndNewlines)
             if trimmed.count > 600 {
                 return String(trimmed.prefix(600)) + "\n…"
             }
             return trimmed
+        }
+        if let imageBlock = items.first(where: { $0["type"]?.stringValue == "image" }) {
+            let mime = imageBlock["mimeType"]?.stringValue ?? "image"
+            let approxBytes = (imageBlock["data"]?.stringValue?.count ?? 0) * 3 / 4
+            let kb = max(1, approxBytes / 1024)
+            return "[\(mime) · ~\(kb) KB]"
         }
         return ""
     }

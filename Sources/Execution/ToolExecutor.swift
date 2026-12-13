@@ -11,6 +11,8 @@ enum ToolExecutor {
             return executeRunCommand(arguments: arguments)
         case "manage_app":
             return executeManageApp(arguments: arguments)
+        case "wda_screenshot":
+            return executeWDAScreenshot(arguments: arguments)
         default:
             return toolResult(text: "알 수 없는 도구입니다: \(toolName)", isError: true)
         }
@@ -184,14 +186,28 @@ enum ToolExecutor {
     }
 
     static func toolResult(text: String, isError: Bool) -> JSONValue {
+        toolResult(content: [textContent(text)], isError: isError)
+    }
+
+    static func toolResult(content: [JSONValue], isError: Bool) -> JSONValue {
         .object([
-            "content": .array([
-                .object([
-                    "type": .string("text"),
-                    "text": .string(text)
-                ])
-            ]),
+            "content": .array(content),
             "isError": .bool(isError)
+        ])
+    }
+
+    static func textContent(_ text: String) -> JSONValue {
+        .object([
+            "type": .string("text"),
+            "text": .string(text)
+        ])
+    }
+
+    static func imageContent(base64Data: String, mimeType: String) -> JSONValue {
+        .object([
+            "type": .string("image"),
+            "data": .string(base64Data),
+            "mimeType": .string(mimeType)
         ])
     }
 }
