@@ -9,8 +9,6 @@ enum ToolExecutor {
         port: UInt16 = MCPHTTPServer.defaultPort
     ) -> JSONValue {
         switch toolName {
-        case "run_project":
-            return executeRunProject(arguments: arguments)
         case "run_command":
             return executeRunCommand(arguments: arguments)
         case "manage_app":
@@ -51,82 +49,7 @@ enum ToolExecutor {
         return toolResult(text: text, isError: false)
     }
 
-    // MARK: - 1. run_project
-
-    private static func executeRunProject(arguments: [String: JSONValue]) -> JSONValue {
-        guard let rawProjectPath = arguments["project_path"]?.stringValue else {
-            return toolResult(text: "필수 인자 'project_path'가 누락되었습니다.", isError: true)
-        }
-        let projectPath = PathAccessPolicy.normalizePath(rawProjectPath)
-        let settings = AppSettingsStore.load()
-        if let accessError = PathAccessPolicy.validatePathAccess(projectPath, requiresWrite: true, settings: settings) {
-            return toolResult(text: "접근 권한 차단: \(accessError)", isError: true)
-        }
-
-        let scriptPath = URL(filePath: projectPath, directoryHint: .isDirectory)
-            .appending(path: "run.sh")
-            .path(percentEncoded: false)
-
-        guard isExistingDirectory(atPath: projectPath) else {
-            return toolResult(text: "프로젝트 폴더가 존재하지 않습니다: \(projectPath)", isError: true)
-        }
-        guard FileManager.default.isExecutableFile(atPath: scriptPath) else {
-            return toolResult(text: "실행 가능한 run.sh 스크립트를 찾을 수 없습니다: \(scriptPath)", isError: true)
-        }
-
-        let mode = arguments["mode"]?.stringValue ?? "debug"
-        guard let scriptArgs = buildRunScriptArguments(scriptPath: scriptPath, mode: mode, arguments: arguments) else {
-            return toolResult(text: "지원하지 않는 mode 값입니다: \(mode)", isError: true)
-        }
-
-        let timeout = arguments["timeout_seconds"]?.intValue ?? 600
-        do {
-            let result = try ProcessRunner.run(
-                executablePath: "/bin/bash",
-                arguments: scriptArgs,
-                workingDirectory: projectPath,
-                environment: HostEnvironment.buildCleanEnvironment(),
-                timeoutSeconds: timeout
-            )
-            let joinedFlags = scriptArgs.dropFirst().joined(separator: " ")
-            return formatExecutionSummary(header: "run.sh (\(joinedFlags))", cwd: projectPath, result: result)
-        } catch {
-            return toolResult(text: "run.sh 실행 실패: \(error.localizedDescription)", isError: true)
-        }
-    }
-
-    private static func buildRunScriptArguments(
-        scriptPath: String,
-        mode: String,
-        arguments: [String: JSONValue]
-    ) -> [String]? {
-        if mode == "bump_only" {
-            return [scriptPath, "--bump-only"]
-        }
-        var args = [scriptPath]
-        if arguments["clean"]?.boolValue == true { args.append("--clean") }
-        if arguments["reset"]?.boolValue == true { args.append("--reset") }
-
-        switch mode {
-        case "debug":
-            break
-        case "release":
-            args.append("--release")
-        case "install":
-            args.append("--install")
-        case "test":
-            args.append("--test")
-        default:
-            return nil
-        }
-
-        if mode != "test", arguments["no_bump"]?.boolValue == true {
-            args.append("--no-bump")
-        }
-        return args
-    }
-
-    // MARK: - 2. run_command
+    // MARK: - 1. run_command
 
     private static func executeRunCommand(arguments: [String: JSONValue]) -> JSONValue {
         guard let command = arguments["command"]?.stringValue else {

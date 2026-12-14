@@ -9,9 +9,8 @@
 ## 주요 기능
 
 - **내장 루프백 MCP HTTP 서버**: `Network.framework`(`NWListener`) 기반으로 `127.0.0.1`에만 바인딩됩니다(기본 포트 `38080`, 설정에서 변경 가능). WDA 스크린샷 저장(`output_mode`: `file` 또는 `both`)을 명시적으로 요청한 경우에만 중복되지 않는 고유 ID를 발급해 `localhost` 전용 `GET /screenshots/<id>.<ext>`로 응답하며, 오래된 임시 파일은 자동 정리됩니다.
-- **MCP `2025-06-18` Streamable HTTP 지원**: 표준 메타데이터와 함께 6개 도구를 제공합니다.
+- **MCP `2025-06-18` Streamable HTTP 지원**: 표준 메타데이터와 함께 5개 도구를 제공합니다.
   - `check_status` — 연결 상태, PID, 엔드포인트, 버전, 인증 여부, 폴더별 규칙 조회(읽기 전용).
-  - `run_project` — macOS 프로젝트 빌드 및 실행(`./run.sh`, Xcode, SwiftPM).
   - `run_command` — macOS 로그인 세션에서 `zsh` 명령 실행(Keychain, Homebrew, Xcode CLI, LaunchServices).
   - `manage_app` — macOS `.app` 번들 실행·종료·재실행.
   - `wda_screenshot` — WebDriverAgent에서 iOS 스크린샷을 캡처합니다(`wda_url`, `output_mode`: `image` / `file` / `both`, 기본 `image`). 기본(`image`)은 디스크 저장 없이 메모리에서 MCP 이미지만 반환하며, `file`·`both` 지정 시에만 고유 ID로 저장(`save_path` 생략 시 `FileManager.default.temporaryDirectory`)하고 `GET /screenshots/<id>.<ext>` URL을 함께 반환합니다.
@@ -29,7 +28,7 @@ MCP 클라이언트 (예: Gemini 데스크톱 앱)
         ▼
 GCMD.app (macOS 메뉴바 앱 · 사용자 로그인 세션)
    ├─ 메뉴바 팝오버 & 설정 창 (포트, 토큰 인증, 폴더별 규칙, 언어, 자동 실행)
-   └─ MCP 도구: check_status / run_project / run_command / manage_app / wda_screenshot / wda_act
+   └─ MCP 도구: check_status / run_command / manage_app / wda_screenshot / wda_act
 ```
 
 ## MCP 클라이언트 등록

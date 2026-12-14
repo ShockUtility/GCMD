@@ -16,7 +16,7 @@ struct GCMDMain {
         if args.contains("--help") || args.contains("-h") {
             print("GCMD \(MCPServer.displayVersion) (macOS Menu Bar MCP HTTP Server)")
             print("Endpoint: http://127.0.0.1:38080/mcp (포트는 설정 창에서 변경 가능)")
-            print("Tools: check_status, run_project, run_command, manage_app")
+            print("Tools: check_status, run_command, manage_app, wda_screenshot, wda_act")
             return
         }
 

@@ -1,11 +1,10 @@
 import Foundation
 
-/// GCMD MCP 서버가 노출하는 6종 로컬 상태·빌드·명령·앱 관리·WDA 제어·스크린샷 도구 스키마 정의입니다.
+/// GCMD MCP 서버가 노출하는 5종 로컬 상태·명령·앱 관리·WDA 제어·스크린샷 도구 스키마 정의입니다.
 enum ToolDefinitions {
     static var allTools: JSONValue {
         .array([
             checkStatusTool,
-            runProjectTool,
             runCommandTool,
             manageAppTool,
             wdaScreenshotTool,
@@ -36,64 +35,7 @@ enum ToolDefinitions {
         ])
     }
 
-    /// 1. `run_project`: 프로젝트의 `./run.sh`를 정식 로그인 세션(Keychain 코드 서명·앱 기동 포함)으로 실행합니다.
-    private static var runProjectTool: JSONValue {
-        let desc = "지정한 macOS 프로젝트 루트의 ./run.sh 스크립트를 실제 로그인 세션"
-            + "(Keychain 코드 서명 및 앱 실행 포함)으로 실행합니다."
-        let modeDesc = "실행 모드: debug(기본 빌드·실행), release(--release), "
-            + "install(--install 설치·실행), test(--test 린트·단위테스트), bump_only(--bump-only)"
-        return .object([
-            "name": .string("run_project"),
-            "title": .string("Run project"),
-            "description": .string(desc),
-            "inputSchema": .object([
-                "type": .string("object"),
-                "properties": .object([
-                    "project_path": .object([
-                        "type": .string("string"),
-                        "description": .string("run.sh가 위치한 macOS 프로젝트 루트 경로")
-                    ]),
-                    "mode": .object([
-                        "type": .string("string"),
-                        "enum": .array([
-                            .string("debug"),
-                            .string("release"),
-                            .string("install"),
-                            .string("test"),
-                            .string("bump_only")
-                        ]),
-                        "description": .string(modeDesc)
-                    ]),
-                    "no_bump": .object([
-                        "type": .string("boolean"),
-                        "description": .string("true이면 --no-bump 옵션을 전달해 빌드 번호 증가를 건너뜁니다.")
-                    ]),
-                    "clean": .object([
-                        "type": .string("boolean"),
-                        "description": .string("true이면 --clean 옵션을 전달해 로컬 빌드 캐시를 정리한 뒤 실행합니다.")
-                    ]),
-                    "reset": .object([
-                        "type": .string("boolean"),
-                        "description": .string("true이면 --reset 옵션을 전달해 앱 컨테이너·설정을 초기화합니다.")
-                    ]),
-                    "timeout_seconds": .object([
-                        "type": .string("integer"),
-                        "description": .string("최대 대기 시간(초, 기본 600, 범위 10~1800)")
-                    ])
-                ]),
-                "required": .array([.string("project_path")])
-            ]),
-            "annotations": .object([
-                "title": .string("Run project"),
-                "readOnlyHint": .bool(false),
-                "destructiveHint": .bool(true),
-                "idempotentHint": .bool(false),
-                "openWorldHint": .bool(false)
-            ])
-        ])
-    }
-
-    /// 2. `run_command`: 로컬 macOS 로그인 환경에서 셸 명령을 실행합니다.
+    /// 1. `run_command`: 로컬 macOS 로그인 환경에서 셸 명령을 실행합니다.
     private static var runCommandTool: JSONValue {
         let cmdDesc = "실행할 zsh 커맨드라인 문자열 (예: xcodebuild ..., swift test, git status)"
         return .object([
@@ -130,7 +72,7 @@ enum ToolDefinitions {
         ])
     }
 
-    /// 3. `manage_app`: macOS `.app` 번들의 실행·종료·실행 상태(PID·버전) 확인을 수행합니다.
+    /// 2. `manage_app`: macOS `.app` 번들의 실행·종료·실행 상태(PID·버전) 확인을 수행합니다.
     private static var manageAppTool: JSONValue {
         let targetDesc = ".app 번들 경로(예: /Applications/MyApp.app) 또는 앱 이름"
         return .object([
@@ -172,7 +114,7 @@ enum ToolDefinitions {
         ])
     }
 
-    /// 4. `wda_screenshot`: WebDriverAgent `/screenshot` 응답을 MCP 이미지 콘텐츠(또는 파일)로 반환합니다.
+    /// 3. `wda_screenshot`: WebDriverAgent `/screenshot` 응답을 MCP 이미지 콘텐츠(또는 파일)로 반환합니다.
     private static var wdaScreenshotTool: JSONValue {
         let desc = "WebDriverAgent(WDA)의 /screenshot 엔드포인트에서 iOS 기기 화면 스크린샷을 가져와 "
             + "MCP 표준 이미지 콘텐츠(JPEG/PNG)로 반환합니다. WDA 스크린샷을 확인하거나 화면 상태를 시각적으로 분석할 때는 "
@@ -233,7 +175,7 @@ enum ToolDefinitions {
         ])
     }
 
-    /// 5. `wda_act`: WDA 세션 자동 캐싱, 4종 액션 배치 실행(tap/swipe/type_text/wait), 실행 후 자동 스냅샷·UI 요약을 제공합니다.
+    /// 4. `wda_act`: WDA 세션 자동 캐싱, 4종 액션 배치 실행(tap/swipe/type_text/wait), 실행 후 자동 스냅샷·UI 요약을 제공합니다.
     private static var wdaActTool: JSONValue {
         let desc = "WebDriverAgent(WDA)에서 iOS 기기를 배치 조작(tap, swipe, type_text, wait)하고, "
             + "세션 및 논리 해상도(pt) 자동 캐싱과 실행 후 스크린샷(선택적 UI 트리 요약)을 한 번에 반환합니다. "

@@ -9,9 +9,8 @@
 ## 主な機能
 
 - **内蔵ループバック MCP HTTP サーバー**: `Network.framework`（`NWListener`）を使用し、`127.0.0.1` のみにバインドします（デフォルトポート `38080`、設定で変更可能）。WDA スクリーンショットの保存（`output_mode`: `file` または `both`）を明示的に要求した場合のみ重複しない固有 ID を発行し、`localhost` 専用の `GET /screenshots/<id>.<ext>` で応答します（古い一時ファイルは自動整理）。
-- **MCP `2025-06-18` Streamable HTTP 対応**: 標準メタデータ付きの 6 つのツールを提供します。
+- **MCP `2025-06-18` Streamable HTTP 対応**: 標準メタデータ付きの 5 つのツールを提供します。
   - `check_status` — 接続状態、PID、エンドポイント、バージョン、認証状態、フォルダールールの確認（読み取り専用）。
-  - `run_project` — macOS プロジェクトのビルド・実行（`./run.sh`、Xcode、SwiftPM）。
   - `run_command` — macOS ログインセッションでの `zsh` コマンド実行（Keychain、Homebrew、Xcode CLI、LaunchServices）。
   - `manage_app` — macOS `.app` バンドルの起動・終了・再起動。
   - `wda_screenshot` — WebDriverAgent から iOS スクリーンショットを取得します（`wda_url`、`output_mode`: `image` / `file` / `both`、デフォルト `image`）。デフォルト（`image`）ではディスク保存せずメモリ上で MCP 画像のみを返し、`file`・`both` 指定時のみ固有 ID で保存（`save_path` 省略時は `FileManager.default.temporaryDirectory`）して `GET /screenshots/<id>.<ext>` URL も返します。
@@ -29,7 +28,7 @@ MCP クライアント（例: Gemini デスクトップアプリ）
         ▼
 GCMD.app（macOS メニューバーアプリ · ユーザーログインセッション）
    ├─ メニューバーポップオーバー & 設定画面（ポート、トークン認証、フォルダールール、言語、自動起動）
-   └─ MCP ツール: check_status / run_project / run_command / manage_app / wda_screenshot / wda_act
+   └─ MCP ツール: check_status / run_command / manage_app / wda_screenshot / wda_act
 ```
 
 ## MCP クライアントへの登録

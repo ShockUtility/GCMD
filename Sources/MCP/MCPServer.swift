@@ -89,8 +89,8 @@ enum MCPServer {
         let negotiatedVersion = Self.supportedProtocolVersions.contains(requestedVersion)
             ? requestedVersion
             : "2025-03-26"
-        let guide = "macOS 로컬 프로젝트 빌드(./run.sh), Keychain 코드 서명, "
-            + "앱 실행·종료, 로컬 명령 실행 및 WDA 제어·스크린샷 캡처를 담당하는 GCMD MCP 서버입니다. "
+        let guide = "macOS 로컬 명령 실행(Xcode 빌드·Keychain 코드 서명 포함), "
+            + "앱 실행·종료 및 WDA 제어·스크린샷 캡처를 담당하는 GCMD MCP 서버입니다. "
             + "WDA 화면 조작(tap/swipe/type_text/wait)에는 `wda_act`를, 단순 화면 캡처에는 `wda_screenshot`을 사용하세요. "
             + "사용자가 추가 지시나 파라미터 없이 호출하면 `check_status` 도구를 호출해 현재 접속 상태를 반환하세요."
         return makeSuccessResponse(
@@ -151,11 +151,6 @@ enum MCPServer {
 
     private static func summarizeRequest(toolName: String, arguments: [String: JSONValue]) -> String {
         switch toolName {
-        case "run_project":
-            let path = arguments["project_path"]?.stringValue ?? ""
-            let folder = URL(filePath: path).lastPathComponent
-            let mode = arguments["mode"]?.stringValue ?? "debug"
-            return "\(folder.isEmpty ? path : folder) (\(mode))"
         case "run_command":
             let cmd = arguments["command"]?.stringValue ?? ""
             return cmd.count > 48 ? String(cmd.prefix(48)) + "…" : cmd
