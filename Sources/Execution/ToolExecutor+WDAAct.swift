@@ -230,7 +230,9 @@ extension ToolExecutor {
             if let savedPath = capture.savedPath {
                 lines.append("Saved: \(savedPath)")
             }
-            lines.append("URL: \(capture.latestImageURL)")
+            if let imageURL = capture.imageURL {
+                lines.append("URL: \(imageURL)")
+            }
         } else {
             lines.append("Coordinate Space: logical \(ptLabel) — use logical pt for tap/swipe.")
         }

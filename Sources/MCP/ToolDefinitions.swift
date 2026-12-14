@@ -177,8 +177,8 @@ enum ToolDefinitions {
         let desc = "WebDriverAgent(WDA)의 /screenshot 엔드포인트에서 iOS 기기 화면 스크린샷을 가져와 "
             + "MCP 표준 이미지 콘텐츠(JPEG/PNG)로 반환합니다. WDA 스크린샷을 확인하거나 화면 상태를 시각적으로 분석할 때는 "
             + "run_command로 직접 요청하지 말고 반드시 이 도구를 사용하세요. "
-            + "필요 시 리사이즈·JPEG 압축으로 토큰과 응답 크기를 줄이거나, 이미지 렌더링이 지원되지 않는 클라이언트를 위해 "
-            + "로컬 파일로 저장할 수 있으며, 텍스트 결과에 최신 이미지의 로컬 HTTP URL(http://127.0.0.1:38080/screenshots/latest.jpg)을 함께 반환합니다."
+            + "기본(output_mode: image)은 디스크에 저장하지 않고 메모리에서 MCP 이미지만 반환하며, "
+            + "output_mode가 file 또는 both일 때만 중복되지 않는 고유 ID로 저장하고 로컬 HTTP URL(http://127.0.0.1:38080/screenshots/<id>.<ext>)을 함께 반환합니다."
         return .object([
             "name": .string("wda_screenshot"),
             "title": .string("WDA screenshot"),
@@ -214,11 +214,11 @@ enum ToolDefinitions {
                     "output_mode": .object([
                         "type": .string("string"),
                         "enum": .array([.string("image"), .string("file"), .string("both")]),
-                        "description": .string("반환 방식: image(MCP 이미지 반환, 기본), file(파일 저장 후 경로 반환), both(이미지+파일 저장)")
+                        "description": .string("반환 방식: image(메모리 MCP 이미지만 반환, 기본), file(고유 ID 파일 저장 + 경로/URL 반환), both(MCP 이미지 + 고유 ID 파일 저장/URL 반환)")
                     ]),
                     "save_path": .object([
                         "type": .string("string"),
-                        "description": .string("output_mode가 file 또는 both일 때 저장할 경로 (생략 시 앱 임시 디렉터리에 gcmd-wda-screenshot-<timestamp>.<ext>로 저장)")
+                        "description": .string("output_mode가 file 또는 both일 때 저장할 경로 (생략 시 앱 임시 디렉터리에 gcmd-wda-<id>.<ext>로 저장)")
                     ])
                 ]),
                 "required": .array([.string("wda_url")])
@@ -331,7 +331,7 @@ enum ToolDefinitions {
                     "output_mode": .object([
                         "type": .string("string"),
                         "enum": .array([.string("image"), .string("file"), .string("both")]),
-                        "description": .string("스크린샷 반환 방식 (기본값: image)")
+                        "description": .string("스크린샷 반환 방식 (기본값: image — 메모리 반환만 수행; file/both 지정 시에만 고유 ID 파일 저장 및 로컬 HTTP URL 발급)")
                     ]),
                     "format": .object([
                         "type": .string("string"),

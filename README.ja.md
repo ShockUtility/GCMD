@@ -8,13 +8,13 @@
 
 ## 主な機能
 
-- **内蔵ループバック MCP HTTP サーバー**: `Network.framework`（`NWListener`）を使用し、`127.0.0.1` のみにバインドします（デフォルトポート `38080`、設定で変更可能）。また、`localhost` 専用の `GET /screenshots/latest.jpg` で最新の WDA スクリーンショットを `image/jpeg` として返します。
+- **内蔵ループバック MCP HTTP サーバー**: `Network.framework`（`NWListener`）を使用し、`127.0.0.1` のみにバインドします（デフォルトポート `38080`、設定で変更可能）。WDA スクリーンショットの保存（`output_mode`: `file` または `both`）を明示的に要求した場合のみ重複しない固有 ID を発行し、`localhost` 専用の `GET /screenshots/<id>.<ext>` で応答します（古い一時ファイルは自動整理）。
 - **MCP `2025-06-18` Streamable HTTP 対応**: 標準メタデータ付きの 6 つのツールを提供します。
   - `check_status` — 接続状態、PID、エンドポイント、バージョン、認証状態、フォルダールールの確認（読み取り専用）。
   - `run_project` — macOS プロジェクトのビルド・実行（`./run.sh`、Xcode、SwiftPM）。
   - `run_command` — macOS ログインセッションでの `zsh` コマンド実行（Keychain、Homebrew、Xcode CLI、LaunchServices）。
   - `manage_app` — macOS `.app` バンドルの起動・終了・再起動。
-  - `wda_screenshot` — WebDriverAgent から iOS スクリーンショットを取得します（`wda_url`、`output_mode`: `image` / `file` / `both`、デフォルト `image`）。デフォルトでは JPEG 画像コンテンツを返し（`file`・`both` 指定時は保存パスも返却）、`save_path` 省略時はアプリの一時ディレクトリ（`FileManager.default.temporaryDirectory`）に保存されます。
+  - `wda_screenshot` — WebDriverAgent から iOS スクリーンショットを取得します（`wda_url`、`output_mode`: `image` / `file` / `both`、デフォルト `image`）。デフォルト（`image`）ではディスク保存せずメモリ上で MCP 画像のみを返し、`file`・`both` 指定時のみ固有 ID で保存（`save_path` 省略時は `FileManager.default.temporaryDirectory`）して `GET /screenshots/<id>.<ext>` URL も返します。
   - `wda_act` — WebDriverAgent 経由で iOS UI 操作をバッチ実行します（`wda_url`、`actions`: `tap`、`swipe`、`type_text`、`wait`）。セッションと論理サイズ（`pt`）の自動キャッシュ、ステップ別所要時間の計測、失敗時の即時中断（Fail-fast）に対応し、座標は論理 `pt` 基準です。デフォルトでは表示中の UI 要約のみを返し（`return_ui_summary: true`、`ui_summary_limit: 40`）、スクリーンショットは節目での確認時（`return_screenshot: true`）または失敗時に取得します。
 - **フォルダー単位のアクセス制御**: ディレクトリごとに **読み取り（Read）**・**書き込み（Write）**・**拒否（Deny）** を設定できます（より深いパスが優先）。
 - **トークン認証（デフォルトで有効）**: 初回起動時に認証トークンを自動生成し、URL クエリパラメーターまたは HTTP 認証ヘッダーでローカルエンドポイントを保護します（設定でオフにすることも可能）。
@@ -25,7 +25,7 @@
 ```text
 MCP クライアント（例: Gemini デスクトップアプリ）
    ├─ POST http://127.0.0.1:38080/mcp
-   └─ GET  http://127.0.0.1:38080/screenshots/latest.jpg  （localhost 専用 image/jpeg）
+   └─ GET  http://127.0.0.1:38080/screenshots/<id>.<ext>  （localhost 専用・要求時のみ発行される固有 ID）
         ▼
 GCMD.app（macOS メニューバーアプリ · ユーザーログインセッション）
    ├─ メニューバーポップオーバー & 設定画面（ポート、トークン認証、フォルダールール、言語、自動起動）

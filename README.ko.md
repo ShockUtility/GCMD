@@ -8,13 +8,13 @@
 
 ## 주요 기능
 
-- **내장 루프백 MCP HTTP 서버**: `Network.framework`(`NWListener`) 기반으로 `127.0.0.1`에만 바인딩됩니다(기본 포트 `38080`, 설정에서 변경 가능). 또한 `localhost` 전용 `GET /screenshots/latest.jpg` 엔드포인트로 최근 WDA 스크린샷을 `image/jpeg`로 응답합니다.
+- **내장 루프백 MCP HTTP 서버**: `Network.framework`(`NWListener`) 기반으로 `127.0.0.1`에만 바인딩됩니다(기본 포트 `38080`, 설정에서 변경 가능). WDA 스크린샷 저장(`output_mode`: `file` 또는 `both`)을 명시적으로 요청한 경우에만 중복되지 않는 고유 ID를 발급해 `localhost` 전용 `GET /screenshots/<id>.<ext>`로 응답하며, 오래된 임시 파일은 자동 정리됩니다.
 - **MCP `2025-06-18` Streamable HTTP 지원**: 표준 메타데이터와 함께 6개 도구를 제공합니다.
   - `check_status` — 연결 상태, PID, 엔드포인트, 버전, 인증 여부, 폴더별 규칙 조회(읽기 전용).
   - `run_project` — macOS 프로젝트 빌드 및 실행(`./run.sh`, Xcode, SwiftPM).
   - `run_command` — macOS 로그인 세션에서 `zsh` 명령 실행(Keychain, Homebrew, Xcode CLI, LaunchServices).
   - `manage_app` — macOS `.app` 번들 실행·종료·재실행.
-  - `wda_screenshot` — WebDriverAgent에서 iOS 스크린샷을 캡처합니다(`wda_url`, `output_mode`: `image` / `file` / `both`, 기본 `image`). 기본으로 JPEG 이미지 콘텐츠를 반환하며(`file`·`both` 사용 시 저장 경로 함께 반환), `save_path` 생략 시 앱 임시 디렉터리(`FileManager.default.temporaryDirectory`)에 저장됩니다.
+  - `wda_screenshot` — WebDriverAgent에서 iOS 스크린샷을 캡처합니다(`wda_url`, `output_mode`: `image` / `file` / `both`, 기본 `image`). 기본(`image`)은 디스크 저장 없이 메모리에서 MCP 이미지만 반환하며, `file`·`both` 지정 시에만 고유 ID로 저장(`save_path` 생략 시 `FileManager.default.temporaryDirectory`)하고 `GET /screenshots/<id>.<ext>` URL을 함께 반환합니다.
   - `wda_act` — WebDriverAgent에서 iOS 화면을 배치 조작합니다(`wda_url`, `actions`: `tap`, `swipe`, `type_text`, `wait`). 세션·논리 해상도(`pt`) 자동 캐싱, 단계별 소요 시간 계측, 실패 시 즉시 중단(Fail-fast)을 지원하며 모든 좌표는 논리 `pt` 기준입니다. 기본으로 화면에 표시 중인 UI 요약만 반환하고(`return_ui_summary: true`, `ui_summary_limit: 40`), 스크린샷은 마일스톤 확인(`return_screenshot: true`) 또는 액션 실패 시 캡처합니다.
 - **폴더별 접근 제어**: 디렉터리별로 **읽기(Read)**, **쓰기(Write)**, **차단(Deny)** 규칙을 지정할 수 있습니다(더 구체적인 경로 우선 적용).
 - **토큰 인증 (기본 켜짐)**: 최초 실행 시 인증 토큰이 자동 생성되어 URL 쿼리 파라미터 또는 HTTP 인증 헤더로 로컬 엔드포인트를 보호합니다(설정에서 끌 수 있음).
@@ -25,7 +25,7 @@
 ```text
 MCP 클라이언트 (예: Gemini 데스크톱 앱)
    ├─ POST http://127.0.0.1:38080/mcp
-   └─ GET  http://127.0.0.1:38080/screenshots/latest.jpg  (localhost 전용 image/jpeg)
+   └─ GET  http://127.0.0.1:38080/screenshots/<id>.<ext>  (localhost 전용, 요청 시 발급되는 고유 ID)
         ▼
 GCMD.app (macOS 메뉴바 앱 · 사용자 로그인 세션)
    ├─ 메뉴바 팝오버 & 설정 창 (포트, 토큰 인증, 폴더별 규칙, 언어, 자동 실행)

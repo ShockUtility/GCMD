@@ -3,38 +3,132 @@ import Foundation
 import ImageIO
 import UniformTypeIdentifiers
 
-/// 최근 캡처된 WDA 스크린샷(JPEG)을 안전하게 보관하고 `/screenshots/latest.jpg`에만 제공하는 스레드 안전 저장소입니다.
-final class WDALatestScreenshotStore: @unchecked Sendable {
-    static let shared = WDALatestScreenshotStore()
-
-    private let lock = NSLock()
-    private var latestJPEGData: Data?
-    private let latestFileURL: URL = FileManager.default.temporaryDirectory
-        .appending(path: "gcmd-wda-latest.jpg")
-
-    private init() {}
-
-    func save(jpegData: Data) {
-        lock.lock()
-        latestJPEGData = jpegData
-        lock.unlock()
-        try? jpegData.write(to: latestFileURL, options: .atomic)
+/// `output_mode`가 `file` 또는 `both`일 때만 고유 ID로 스크린샷을 등록해 `/screenshots/<id>.<ext>`로 서빙하고,
+/// 자동 생성된 임시 파일이 누적되지 않도록 최대 개수 제한 및 종료 시 정리를 담당하는 스레드 안전 저장소입니다.
+final class WDAScreenshotStore: @unchecked Sendable {
+    struct Entry: Sendable {
+        let fileName: String
+        let filePath: String
+        let mimeType: String
+        let isManagedTempFile: Bool
     }
 
-    func loadJPEG() -> Data? {
+    static let shared = WDAScreenshotStore()
+
+    private let lock = NSLock()
+    private let maxEntries = 30
+    private var entriesByName: [String: Entry] = [:]
+    private var insertionOrder: [String] = []
+
+    private init() {
+        purgeStaleTempFilesOnDisk()
+    }
+
+    static func makeUniqueID() -> String {
+        let timestampMs = Int64(Date().timeIntervalSince1970 * 1000)
+        let randomPart = UInt64.random(in: 0...0xFFFF_FFFF_FFFF)
+        return String(format: "%lld-%012llx", timestampMs, randomPart)
+    }
+
+    func register(
+        id: String,
+        fileExtension: String,
+        filePath: String,
+        mimeType: String,
+        isManagedTempFile: Bool
+    ) -> String {
+        let fileName = "\(id).\(fileExtension)"
+        let entry = Entry(
+            fileName: fileName,
+            filePath: filePath,
+            mimeType: mimeType,
+            isManagedTempFile: isManagedTempFile
+        )
+
+        var evictedPaths: [String] = []
         lock.lock()
-        let cached = latestJPEGData
-        lock.unlock()
-        if let cached, !cached.isEmpty {
-            return cached
+        if let existing = entriesByName[fileName], existing.isManagedTempFile, existing.filePath != filePath {
+            evictedPaths.append(existing.filePath)
         }
-        guard let fileData = try? Data(contentsOf: latestFileURL), !fileData.isEmpty else {
+        entriesByName[fileName] = entry
+        insertionOrder.removeAll { $0 == fileName }
+        insertionOrder.append(fileName)
+
+        while insertionOrder.count > maxEntries {
+            let oldestName = insertionOrder.removeFirst()
+            if let removed = entriesByName.removeValue(forKey: oldestName), removed.isManagedTempFile {
+                evictedPaths.append(removed.filePath)
+            }
+        }
+        lock.unlock()
+
+        for path in evictedPaths {
+            try? FileManager.default.removeItem(atPath: path)
+        }
+        return fileName
+    }
+
+    func load(fileName: String) -> (data: Data, mimeType: String)? {
+        guard Self.isSafeServedFileName(fileName) else { return nil }
+
+        lock.lock()
+        let entry = entriesByName[fileName]
+        lock.unlock()
+
+        guard let entry else { return nil }
+        guard let data = try? Data(contentsOf: URL(filePath: entry.filePath)), !data.isEmpty else {
             return nil
         }
+        return (data, entry.mimeType)
+    }
+
+    func cleanupAll() {
+        var pathsToDelete: [String] = []
         lock.lock()
-        latestJPEGData = fileData
+        for entry in entriesByName.values where entry.isManagedTempFile {
+            pathsToDelete.append(entry.filePath)
+        }
+        entriesByName.removeAll()
+        insertionOrder.removeAll()
         lock.unlock()
-        return fileData
+
+        for path in pathsToDelete {
+            try? FileManager.default.removeItem(atPath: path)
+        }
+        purgeStaleTempFilesOnDisk()
+    }
+
+    private static func isSafeServedFileName(_ name: String) -> Bool {
+        guard !name.isEmpty,
+              !name.contains("/"),
+              !name.contains("\\"),
+              !name.contains("..") else {
+            return false
+        }
+        let allowed = CharacterSet(charactersIn: "0123456789abcdef-.")
+        guard name.unicodeScalars.allSatisfy({ allowed.contains($0) }) else {
+            return false
+        }
+        return name.hasSuffix(".jpg") || name.hasSuffix(".png")
+    }
+
+    private func purgeStaleTempFilesOnDisk() {
+        let tempDir = FileManager.default.temporaryDirectory
+        guard let items = try? FileManager.default.contentsOfDirectory(
+            at: tempDir,
+            includingPropertiesForKeys: nil,
+            options: [.skipsHiddenFiles]
+        ) else {
+            return
+        }
+        for url in items {
+            let name = url.lastPathComponent
+            if name == "gcmd-wda-latest.jpg"
+                || name.hasPrefix("gcmd-wda-screenshot-")
+                || name.hasPrefix("gcmd-wda-") {
+                try? FileManager.default.removeItem(at: url)
+            }
+        }
     }
 }
 
@@ -121,10 +215,16 @@ extension ToolExecutor {
         let encoded: WDAEncodedImage
         let outputMode: WDAOutputMode
         let savedPath: String?
-        let latestImageURL: String
+        let imageURL: String?
         let sizeLabel: String
 
         var dimensionLabel: String { "\(encoded.width)x\(encoded.height)" }
+    }
+
+    private struct ResolvedSaveDestination {
+        let id: String
+        let path: String
+        let isManagedTempFile: Bool
     }
 
     static func executeWDAScreenshot(arguments: [String: JSONValue], port: UInt16 = MCPHTTPServer.defaultPort) -> JSONValue {
@@ -171,7 +271,7 @@ extension ToolExecutor {
 
         switch capture.outputMode {
         case .image:
-            let caption = "WDA screenshot captured (\(capture.dimensionLabel), \(capture.encoded.format.mimeType), \(capture.sizeLabel))\nURL: \(capture.latestImageURL)"
+            let caption = "WDA screenshot captured (\(capture.dimensionLabel), \(capture.encoded.format.mimeType), \(capture.sizeLabel))"
             return toolResult(
                 content: [
                     imageContent(base64Data: capture.encoded.data.base64EncodedString(), mimeType: capture.encoded.format.mimeType),
@@ -181,11 +281,17 @@ extension ToolExecutor {
             )
         case .file:
             let pathText = capture.savedPath ?? ""
-            let caption = "Saved WDA screenshot: \(pathText) (\(capture.dimensionLabel), \(capture.encoded.format.mimeType), \(capture.sizeLabel))\nURL: \(capture.latestImageURL)"
+            var caption = "Saved WDA screenshot: \(pathText) (\(capture.dimensionLabel), \(capture.encoded.format.mimeType), \(capture.sizeLabel))"
+            if let imageURL = capture.imageURL {
+                caption += "\nURL: \(imageURL)"
+            }
             return toolResult(text: caption, isError: false)
         case .both:
             let pathText = capture.savedPath ?? ""
-            let caption = "WDA screenshot captured & saved: \(pathText) (\(capture.dimensionLabel), \(capture.encoded.format.mimeType), \(capture.sizeLabel))\nURL: \(capture.latestImageURL)"
+            var caption = "WDA screenshot captured & saved: \(pathText) (\(capture.dimensionLabel), \(capture.encoded.format.mimeType), \(capture.sizeLabel))"
+            if let imageURL = capture.imageURL {
+                caption += "\nURL: \(imageURL)"
+            }
             return toolResult(
                 content: [
                     imageContent(base64Data: capture.encoded.data.base64EncodedString(), mimeType: capture.encoded.format.mimeType),
@@ -206,16 +312,16 @@ extension ToolExecutor {
         rawSavePath: String?,
         port: UInt16
     ) -> Result<WDAScreenshotCaptureOutcome, WDASimpleError> {
-        let resolvedSavePath: String?
+        let saveDestination: ResolvedSaveDestination?
         if outputMode == .file || outputMode == .both {
             switch resolveAndValidateSavePath(rawSavePath: rawSavePath, format: format) {
-            case .success(let path):
-                resolvedSavePath = path
+            case .success(let destination):
+                saveDestination = destination
             case .failure(let error):
                 return .failure(error)
             }
         } else {
-            resolvedSavePath = nil
+            saveDestination = nil
         }
 
         let rawImageData: Data
@@ -234,38 +340,35 @@ extension ToolExecutor {
             return .failure(error)
         }
 
-        if format == .jpeg {
-            WDALatestScreenshotStore.shared.save(jpegData: encoded.data)
-        } else if case .success(let jpegEncoded) = transcodeScreenshot(
-            rawImageData,
-            format: .jpeg,
-            maxDimension: maxDimension,
-            quality: quality
-        ) {
-            WDALatestScreenshotStore.shared.save(jpegData: jpegEncoded.data)
-        }
-
         var savedPathDescription: String?
-        if let savePath = resolvedSavePath {
+        var servedImageURL: String?
+        if let destination = saveDestination {
             do {
-                let saveURL = URL(filePath: savePath)
+                let saveURL = URL(filePath: destination.path)
                 try FileManager.default.createDirectory(
                     at: saveURL.deletingLastPathComponent(),
                     withIntermediateDirectories: true
                 )
                 try encoded.data.write(to: saveURL, options: .atomic)
-                savedPathDescription = savePath
+                savedPathDescription = destination.path
+                let servedName = WDAScreenshotStore.shared.register(
+                    id: destination.id,
+                    fileExtension: format.fileExtension,
+                    filePath: destination.path,
+                    mimeType: format.mimeType,
+                    isManagedTempFile: destination.isManagedTempFile
+                )
+                servedImageURL = "http://\(MCPHTTPServer.defaultHost):\(port)/screenshots/\(servedName)"
             } catch {
-                return .failure(.message("스크린샷 파일 저장 실패(\(savePath)): \(error.localizedDescription)"))
+                return .failure(.message("스크린샷 파일 저장 실패(\(destination.path)): \(error.localizedDescription)"))
             }
         }
 
-        let latestImageURL = "http://\(MCPHTTPServer.defaultHost):\(port)/screenshots/latest.jpg?t=\(Int(Date().timeIntervalSince1970 * 1000))"
         return .success(WDAScreenshotCaptureOutcome(
             encoded: encoded,
             outputMode: outputMode,
             savedPath: savedPathDescription,
-            latestImageURL: latestImageURL,
+            imageURL: servedImageURL,
             sizeLabel: wdaFormatByteCount(encoded.data.count)
         ))
     }
@@ -350,8 +453,9 @@ extension ToolExecutor {
     private static func resolveAndValidateSavePath(
         rawSavePath: String?,
         format: WDAScreenshotFormat
-    ) -> Result<String, WDASimpleError> {
+    ) -> Result<ResolvedSaveDestination, WDASimpleError> {
         let settings = AppSettingsStore.load()
+        let uniqueID = WDAScreenshotStore.makeUniqueID()
         let isDefaultTempPath: Bool
         let candidatePath: String
 
@@ -360,8 +464,7 @@ extension ToolExecutor {
             candidatePath = PathAccessPolicy.normalizePath(raw)
         } else {
             isDefaultTempPath = true
-            let timestamp = Int(Date().timeIntervalSince1970 * 1000)
-            let fileName = "gcmd-wda-screenshot-\(timestamp).\(format.fileExtension)"
+            let fileName = "gcmd-wda-\(uniqueID).\(format.fileExtension)"
             let tempFileURL = FileManager.default.temporaryDirectory.appending(path: fileName)
             candidatePath = PathAccessPolicy.normalizePath(tempFileURL.path(percentEncoded: false))
         }
@@ -371,13 +474,21 @@ extension ToolExecutor {
             if isExplicitlyDeniedTempPath(candidatePath, settings: settings) {
                 return .failure(.message("접근 권한 차단: 임시 경로가 명시적으로 금지되어 있습니다: \(candidatePath)"))
             }
-            return .success(candidatePath)
+            return .success(ResolvedSaveDestination(
+                id: uniqueID,
+                path: candidatePath,
+                isManagedTempFile: isDefaultTempPath
+            ))
         }
 
         if let accessError = PathAccessPolicy.validatePathAccess(candidatePath, requiresWrite: true, settings: settings) {
             return .failure(.message("접근 권한 차단: \(accessError)"))
         }
-        return .success(candidatePath)
+        return .success(ResolvedSaveDestination(
+            id: uniqueID,
+            path: candidatePath,
+            isManagedTempFile: false
+        ))
     }
 
     private static func isSafeTempScreenshotPath(_ normalizedPath: String) -> Bool {

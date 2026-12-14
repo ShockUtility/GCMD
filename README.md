@@ -8,13 +8,13 @@ It runs inside your regular macOS login session so AI desktop clients running in
 
 ## Features
 
-- **Built-in Loopback MCP HTTP Server**: Uses `Network.framework` (`NWListener`) bound strictly to `127.0.0.1` (default port `38080`, configurable in Settings). Also serves `GET /screenshots/latest.jpg` (`localhost`-only) returning the latest WDA screenshot as `image/jpeg`.
+- **Built-in Loopback MCP HTTP Server**: Uses `Network.framework` (`NWListener`) bound strictly to `127.0.0.1` (default port `38080`, configurable in Settings). When a WDA screenshot is explicitly saved (`output_mode`: `file` or `both`), it is registered under a non-colliding unique ID and served on `localhost`-only `GET /screenshots/<id>.<ext>` (auto-pruned and cleaned on app exit).
 - **MCP `2025-06-18` Streamable HTTP**: Exposes six tools with standard metadata:
   - `check_status` — Connection state, PID, endpoint, version, auth status, and active folder rules (read-only).
   - `run_project` — Builds and runs macOS projects (`./run.sh`, Xcode, SwiftPM).
   - `run_command` — Runs `zsh` commands in your macOS login session (Keychain, Homebrew, Xcode CLI, LaunchServices).
   - `manage_app` — Launches, terminates, or restarts macOS `.app` bundles.
-  - `wda_screenshot` — Captures iOS screenshots from WebDriverAgent (`wda_url`, `output_mode`: `image` / `file` / `both`, default `image`). Returns MCP JPEG image content (and saved file path when `file` or `both` is used); when `save_path` is omitted, files are saved in the app's temporary directory (`FileManager.default.temporaryDirectory`).
+  - `wda_screenshot` — Captures iOS screenshots from WebDriverAgent (`wda_url`, `output_mode`: `image` / `file` / `both`, default `image`). By default (`image`), returns MCP image content in memory without writing to disk; when `file` or `both` is requested, saves with a unique ID (defaulting to `FileManager.default.temporaryDirectory`) and returns its `GET /screenshots/<id>.<ext>` URL.
   - `wda_act` — Executes batched iOS UI actions via WebDriverAgent (`wda_url`, `actions`: `tap`, `swipe`, `type_text`, `wait`) with automatic session & logical `pt` window-size caching, per-step timing, and fail-fast execution. Coordinates use iOS logical `pt`; by default it returns a compact visible UI summary (`return_ui_summary: true`, `ui_summary_limit: 40`) without an image (`return_screenshot: false`, automatically capturing a screenshot if an action fails).
 - **Per-Folder Access Control**: Configure **Read**, **Write**, or **Deny** rules per directory (most-specific path wins).
 - **Token Authentication (Enabled by Default)**: Automatically generates a local auth token on first launch to protect the endpoint via URL query parameter or HTTP authentication header (can be toggled off in Settings).
@@ -25,7 +25,7 @@ It runs inside your regular macOS login session so AI desktop clients running in
 ```text
 MCP Client (e.g., Gemini Desktop App)
    ├─ POST http://127.0.0.1:38080/mcp
-   └─ GET  http://127.0.0.1:38080/screenshots/latest.jpg  (localhost-only image/jpeg)
+   └─ GET  http://127.0.0.1:38080/screenshots/<id>.<ext>  (localhost-only, on-demand unique ID)
         ▼
 GCMD.app (macOS Menu Bar App · User Login Session)
    ├─ Menu Bar Popover & Settings (Port, Token Auth, Folder Rules, Language, Login Item)

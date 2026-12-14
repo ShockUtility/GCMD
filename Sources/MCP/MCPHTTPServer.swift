@@ -310,7 +310,7 @@ final class MCPHTTPServer: @unchecked Sendable {
             )
         }
 
-        if request.path == "/screenshots/latest.jpg" {
+        if request.path.hasPrefix("/screenshots/") {
             guard request.method == "GET" else {
                 return Self.buildHTTPResponse(
                     status: "405 Method Not Allowed",
@@ -326,22 +326,31 @@ final class MCPHTTPServer: @unchecked Sendable {
                     body: Data(#"{"error":"Forbidden: localhost only"}"#.utf8)
                 )
             }
-            guard let jpegData = WDALatestScreenshotStore.shared.loadJPEG() else {
+            if snapshot.isPaused {
+                return Self.buildHTTPResponse(
+                    status: "503 Service Unavailable",
+                    contentType: "application/json; charset=utf-8",
+                    extraHeaders: ["Cache-Control": "no-store"],
+                    body: Data(#"{"error":"Server is paused"}"#.utf8)
+                )
+            }
+            let fileName = String(request.path.dropFirst("/screenshots/".count))
+            guard let loaded = WDAScreenshotStore.shared.load(fileName: fileName) else {
                 return Self.buildHTTPResponse(
                     status: "404 Not Found",
                     contentType: "application/json; charset=utf-8",
                     extraHeaders: ["Cache-Control": "no-store"],
-                    body: Data(#"{"error":"No screenshot available"}"#.utf8)
+                    body: Data(#"{"error":"Screenshot not found"}"#.utf8)
                 )
             }
             return Self.buildHTTPResponse(
                 status: "200 OK",
-                contentType: "image/jpeg",
+                contentType: loaded.mimeType,
                 extraHeaders: [
                     "Cache-Control": "no-store, no-cache, must-revalidate",
                     "X-Content-Type-Options": "nosniff"
                 ],
-                body: jpegData
+                body: loaded.data
             )
         }
 

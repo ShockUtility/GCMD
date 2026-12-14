@@ -26,6 +26,15 @@ final class DaemonController {
         self.settings = loaded
         self.portInput = String(loaded.port)
 
+        _ = WDAScreenshotStore.shared
+        NotificationCenter.default.addObserver(
+            forName: NSApplication.willTerminateNotification,
+            object: nil,
+            queue: .main
+        ) { _ in
+            WDAScreenshotStore.shared.cleanupAll()
+        }
+
         refreshLaunchAtLoginState()
         startServer()
     }
@@ -291,6 +300,7 @@ final class DaemonController {
 
     func quitApp() {
         stopServer()
+        WDAScreenshotStore.shared.cleanupAll()
         NSApplication.shared.terminate(nil)
     }
 
