@@ -241,7 +241,8 @@ enum ToolDefinitions {
             + "응답 텍스트에 기준 논리 해상도와 스크린샷 픽셀 해상도가 함께 표기됩니다. "
             + "예측 가능한 액션은 한 호출에 5~10개씩 최대한 묶어 보내세요. 기본값은 스크린샷 없이 UI 요약만 반환하므로, "
             + "스크린샷(return_screenshot: true)은 시각 확인이 꼭 필요한 마일스톤에서만 켜세요. "
-            + "배치 중간에 액션이 실패하면 즉시 중단하고 실패 시점의 스크린샷을 자동으로 함께 반환합니다."
+            + "배치 중간에 액션이 실패하면 즉시 중단하고 실패 시점의 스크린샷을 자동으로 함께 반환합니다. "
+            + "성공 시에도 output_mode(file/both)로 파일 저장이나 로컬 HTTP URL을 받으려면 return_screenshot: true를 함께 지정해야 합니다."
         return .object([
             "name": .string("wda_act"),
             "title": .string("WDA act"),
@@ -331,7 +332,7 @@ enum ToolDefinitions {
                     "output_mode": .object([
                         "type": .string("string"),
                         "enum": .array([.string("image"), .string("file"), .string("both")]),
-                        "description": .string("스크린샷 반환 방식 (기본값: image — 메모리 반환만 수행; file/both 지정 시에만 고유 ID 파일 저장 및 로컬 HTTP URL 발급)")
+                        "description": .string("스크린샷 반환 방식 (기본값: image — 메모리 반환만 수행; file/both 지정 시 고유 ID 파일 저장 및 로컬 HTTP URL 발급, 단 성공 시에도 적용하려면 return_screenshot: true가 함께 필요)")
                     ]),
                     "format": .object([
                         "type": .string("string"),
@@ -348,7 +349,7 @@ enum ToolDefinitions {
                     ]),
                     "save_path": .object([
                         "type": .string("string"),
-                        "description": .string("output_mode가 file 또는 both일 때 저장 경로 (생략 시 앱 임시 디렉터리)")
+                        "description": .string("output_mode가 file 또는 both일 때 저장 경로 (생략 시 앱 임시 디렉터리; 성공 시에도 저장하려면 return_screenshot: true가 함께 필요)")
                     ]),
                     "session_id": .object([
                         "type": .string("string"),

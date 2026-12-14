@@ -33,21 +33,51 @@ final class WDAScreenshotStore: @unchecked Sendable {
     func register(
         id: String,
         fileExtension: String,
+        imageData: Data,
         filePath: String,
         mimeType: String,
         isManagedTempFile: Bool
     ) -> String {
         let fileName = "\(id).\(fileExtension)"
+        let servedPath: String
+        let servedIsManagedTemp: Bool
+
+        if isManagedTempFile {
+            servedPath = filePath
+            servedIsManagedTemp = true
+        } else {
+            // 명시적 save_path를 반복 재사용해 덮어쓰더라도 기존 ID가 새 이미지로 바뀌지 않도록 별도 임시 스냅샷을 보관한다.
+            let snapshotURL = FileManager.default.temporaryDirectory
+                .appending(path: "gcmd-wda-\(fileName)")
+            if (try? imageData.write(to: snapshotURL, options: .atomic)) != nil {
+                servedPath = PathAccessPolicy.normalizePath(snapshotURL.path(percentEncoded: false))
+                servedIsManagedTemp = true
+            } else {
+                servedPath = filePath
+                servedIsManagedTemp = false
+            }
+        }
+
         let entry = Entry(
             fileName: fileName,
-            filePath: filePath,
+            filePath: servedPath,
             mimeType: mimeType,
-            isManagedTempFile: isManagedTempFile
+            isManagedTempFile: servedIsManagedTemp
         )
 
         var evictedPaths: [String] = []
         lock.lock()
-        if let existing = entriesByName[fileName], existing.isManagedTempFile, existing.filePath != filePath {
+        if !servedIsManagedTemp {
+            // 임시 사본 생성이 불가능한 예외 상황에서는 동일 경로를 가리키던 이전 ID를 만료시켜 덮어쓴 이미지를 서빙하지 않게 한다.
+            let staleNames = entriesByName.values
+                .filter { $0.filePath == servedPath && $0.fileName != fileName }
+                .map(\.fileName)
+            for stale in staleNames {
+                entriesByName.removeValue(forKey: stale)
+                insertionOrder.removeAll { $0 == stale }
+            }
+        }
+        if let existing = entriesByName[fileName], existing.isManagedTempFile, existing.filePath != servedPath {
             evictedPaths.append(existing.filePath)
         }
         entriesByName[fileName] = entry
@@ -354,6 +384,7 @@ extension ToolExecutor {
                 let servedName = WDAScreenshotStore.shared.register(
                     id: destination.id,
                     fileExtension: format.fileExtension,
+                    imageData: encoded.data,
                     filePath: destination.path,
                     mimeType: format.mimeType,
                     isManagedTempFile: destination.isManagedTempFile
