@@ -7,6 +7,7 @@ SCHEME="GCMD"
 APP_NAME="GCMD.app"
 DERIVED_DATA_DIR="/tmp/GCMD-DerivedData"
 INSTALL_PATH="/Applications/$APP_NAME"
+BUILD_NUMBER_FILE="$PROJECT_DIR/.build-number"
 
 CONFIG="Debug"
 DO_INSTALL=false
@@ -81,21 +82,42 @@ if [[ "$DO_CLEAN" == true ]]; then
     rm -rf "$DERIVED_DATA_DIR"
 fi
 
-# 빌드 번호는 xcodebuild 전에 여기서 올린다. pre-build 스크립트에서 올리면
-# Xcode의 Info.plist 처리와 겹쳐 이번 빌드 산출물에 이전 번호가 들어간다.
-if [[ "$NO_BUMP" == false ]]; then
-    INFO_PLIST="$PROJECT_DIR/Resources/Info.plist"
-    CURRENT_BUILD=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$INFO_PLIST" 2>/dev/null || echo "0")
-    if [[ "$CURRENT_BUILD" =~ ^[0-9]+$ ]]; then
-        NEXT_BUILD=$((CURRENT_BUILD + 1))
-    else
-        NEXT_BUILD=1
+# Git 추적 파일(Resources/Info.plist)을 더럽히지 않도록 로컬 .build-number와
+# CURRENT_PROJECT_VERSION 빌드 설정으로만 빌드 번호를 주입한다.
+SAVED_BUILD=0
+if [[ -f "$BUILD_NUMBER_FILE" ]]; then
+    RAW_SAVED=$(tr -d '[:space:]' < "$BUILD_NUMBER_FILE" 2>/dev/null || echo "0")
+    if [[ "$RAW_SAVED" =~ ^[0-9]+$ ]]; then
+        SAVED_BUILD="$RAW_SAVED"
     fi
-    /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $NEXT_BUILD" "$INFO_PLIST"
-    echo "[빌드 번호] $CURRENT_BUILD -> $NEXT_BUILD"
 fi
-# run.sh 경유 빌드에서는 pre-build 스크립트의 중복 증가를 막는다.
-SKIP_BUMP_VAL=1
+
+INSTALLED_BUILD=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$INSTALL_PATH/Contents/Info.plist" 2>/dev/null || echo "0")
+if [[ ! "$INSTALLED_BUILD" =~ ^[0-9]+$ ]]; then
+    INSTALLED_BUILD=0
+fi
+
+GIT_COUNT=$(git -C "$PROJECT_DIR" rev-list --count HEAD 2>/dev/null || echo "0")
+if [[ ! "$GIT_COUNT" =~ ^[0-9]+$ ]]; then
+    GIT_COUNT=0
+fi
+
+CURRENT_BUILD="$SAVED_BUILD"
+if (( INSTALLED_BUILD > CURRENT_BUILD )); then
+    CURRENT_BUILD="$INSTALLED_BUILD"
+fi
+if (( GIT_COUNT > CURRENT_BUILD )); then
+    CURRENT_BUILD="$GIT_COUNT"
+fi
+
+if [[ "$NO_BUMP" == false ]]; then
+    BUILD_NUMBER=$((CURRENT_BUILD + 1))
+    printf '%s\n' "$BUILD_NUMBER" > "$BUILD_NUMBER_FILE"
+    echo "[빌드 번호] $CURRENT_BUILD -> $BUILD_NUMBER"
+else
+    BUILD_NUMBER=$((CURRENT_BUILD > 0 ? CURRENT_BUILD : 1))
+    echo "[빌드 번호] $BUILD_NUMBER 유지 (--no-bump)"
+fi
 
 echo "[빌드] $SCHEME ($CONFIG) 빌드 중..."
 if command -v xcbeautify >/dev/null 2>&1; then
@@ -104,7 +126,7 @@ if command -v xcbeautify >/dev/null 2>&1; then
         -scheme "$SCHEME" \
         -configuration "$CONFIG" \
         -derivedDataPath "$DERIVED_DATA_DIR" \
-        SKIP_BUILD_BUMP="$SKIP_BUMP_VAL" \
+        CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
         build | xcbeautify
 else
     xcodebuild \
@@ -112,7 +134,7 @@ else
         -scheme "$SCHEME" \
         -configuration "$CONFIG" \
         -derivedDataPath "$DERIVED_DATA_DIR" \
-        SKIP_BUILD_BUMP="$SKIP_BUMP_VAL" \
+        CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
         build
 fi
 

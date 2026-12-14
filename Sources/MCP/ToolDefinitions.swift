@@ -241,7 +241,7 @@ enum ToolDefinitions {
             + "응답 텍스트에 기준 논리 해상도와 스크린샷 픽셀 해상도가 함께 표기됩니다. "
             + "예측 가능한 액션은 한 호출에 5~10개씩 최대한 묶어 보내세요. 기본값은 스크린샷 없이 UI 요약만 반환하므로, "
             + "스크린샷(return_screenshot: true)은 시각 확인이 꼭 필요한 마일스톤에서만 켜세요. "
-            + "배치 중간에 액션이 실패하면 즉시 중단합니다."
+            + "배치 중간에 액션이 실패하면 즉시 중단하고 실패 시점의 스크린샷을 자동으로 함께 반환합니다."
         return .object([
             "name": .string("wda_act"),
             "title": .string("WDA act"),
@@ -318,7 +318,7 @@ enum ToolDefinitions {
                     ]),
                     "return_screenshot": .object([
                         "type": .string("boolean"),
-                        "description": .string("실행 후 스크린샷 자동 반환 여부 (기본값: false — 시각 확인이 필요한 마일스톤에서만 true)")
+                        "description": .string("실행 후 스크린샷 자동 반환 여부 (기본값: 성공 시 false, 액션 실패 시 자동 캡처; 마일스톤 확인 시 true 지정)")
                     ]),
                     "return_ui_summary": .object([
                         "type": .string("boolean"),

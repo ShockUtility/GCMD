@@ -102,7 +102,7 @@ extension ToolExecutor {
         }
 
         let settleMs = wdaClamp(arguments["settle_ms"]?.intValue ?? 300, min: 0, max: 5000)
-        let returnScreenshot = arguments["return_screenshot"]?.boolValue ?? false
+        let explicitReturnScreenshot = arguments["return_screenshot"]?.boolValue
         let returnUISummary = arguments["return_ui_summary"]?.boolValue ?? true
         let uiSummaryLimit = wdaClamp(arguments["ui_summary_limit"]?.intValue ?? 40, min: 1, max: 120)
         let timeoutSeconds = wdaClamp(arguments["timeout_seconds"]?.intValue ?? 15, min: 3, max: 60)
@@ -158,14 +158,20 @@ extension ToolExecutor {
         }
 
         let actionsMs = elapsedMs(since: actionsStarted)
-        if !parsedActions.isEmpty, settleMs > 0 {
+        var actualSettleMs = 0
+        if failedMessage == nil, !parsedActions.isEmpty, settleMs > 0 {
+            let settleStarted = ContinuousClock.now
             Thread.sleep(forTimeInterval: Double(settleMs) / 1000.0)
+            actualSettleMs = elapsedMs(since: settleStarted)
         }
+
+        // 기본값(nil)일 때는 성공 시 스크린샷을 생략하고, 실패 시에는 원인 확인용 스크린샷을 자동 캡처한다.
+        let shouldCaptureScreenshot = explicitReturnScreenshot ?? (failedMessage != nil)
         let screenshotStarted = ContinuousClock.now
 
         var captureOutcome: WDAScreenshotCaptureOutcome?
         var captureWarning: String?
-        if returnScreenshot {
+        if shouldCaptureScreenshot {
             if let shotURL = buildWDAScreenshotURL(rawURL: baseURL.absoluteString, sessionID: sessionEntry.sessionID) {
                 switch captureWDAScreenshot(
                     targetURL: shotURL,
@@ -185,7 +191,7 @@ extension ToolExecutor {
             }
         }
 
-        let screenshotMs = returnScreenshot ? elapsedMs(since: screenshotStarted) : 0
+        let screenshotMs = shouldCaptureScreenshot ? elapsedMs(since: screenshotStarted) : 0
         let summaryStarted = ContinuousClock.now
         var uiSummaryText: String?
         var uiSummaryWarning: String?
@@ -200,7 +206,7 @@ extension ToolExecutor {
 
         let summaryMs = returnUISummary ? elapsedMs(since: summaryStarted) : 0
         var lines: [String] = []
-        lines.append("Timing: total \(elapsedMs(since: totalStarted))ms (session \(sessionMs)ms, actions \(actionsMs)ms, settle \(parsedActions.isEmpty ? 0 : settleMs)ms, screenshot \(screenshotMs)ms, ui_summary \(summaryMs)ms)")
+        lines.append("Timing: total \(elapsedMs(since: totalStarted))ms (session \(sessionMs)ms, actions \(actionsMs)ms, settle \(actualSettleMs)ms, screenshot \(screenshotMs)ms, ui_summary \(summaryMs)ms)")
         if let failedMessage {
             lines.append("Status: FAILED (\(completedDescriptions.count)/\(parsedActions.count) completed)")
             lines.append("Error: \(failedMessage)")
@@ -501,7 +507,7 @@ extension ToolExecutor {
                       let foundID = first["ELEMENT"]?.stringValue
                         ?? first["element-6066-11e4-a52e-4f735466cecf"]?.stringValue,
                       !foundID.isEmpty else {
-                    return .failure(.failed("화면에 표시 중인 라벨 '\(label)' 요소를 찾지 못했습니다. 좌표 tap 또는 return_ui_summary: true를 사용해 보세요."))
+                    return .failure(.failed("화면에 표시 중인 라벨 '\(label)' 요소를 찾지 못했습니다. UI Summary의 논리 pt 좌표로 tap하거나 match: \"contains\"를 사용해 보세요."))
                 }
                 elementID = foundID
             }
@@ -641,7 +647,8 @@ extension ToolExecutor {
                     continue
                 }
                 var collected: [String] = []
-                collectVisibleUIElements(node: root, into: &collected, limit: limit)
+                var seenKeys: Set<String> = []
+                collectVisibleUIElements(node: root, into: &collected, seenKeys: &seenKeys, limit: limit)
                 if collected.isEmpty {
                     return .success("(표시 중인 주요 접근성 요소 없음)")
                 }
@@ -654,6 +661,7 @@ extension ToolExecutor {
     private static func collectVisibleUIElements(
         node: JSONValue,
         into results: inout [String],
+        seenKeys: inout Set<String>,
         limit: Int
     ) {
         guard results.count < limit, let obj = node.objectValue else { return }
@@ -686,17 +694,20 @@ extension ToolExecutor {
             if isInteractive || isUsefulStatic {
                 let cx = Int((x + w / 2.0).rounded())
                 let cy = Int((y + h / 2.0).rounded())
-                var entry = "[\(results.count + 1)] \(shortType)"
-                if !displayLabel.isEmpty {
-                    let clipped = displayLabel.count > 28 ? String(displayLabel.prefix(28)) + "…" : displayLabel
-                    entry += " \"\(clipped)\""
-                }
-                if !valueStr.isEmpty && valueStr != displayLabel {
-                    let clippedVal = valueStr.count > 24 ? String(valueStr.prefix(24)) + "…" : valueStr
-                    entry += " val=\(clippedVal)"
-                }
-                entry += " @(\(cx), \(cy))"
-                if !results.contains(where: { $0.hasSuffix(String(entry.drop(while: { $0 != " " }))) }) {
+                let clippedLabel = displayLabel.count > 28 ? String(displayLabel.prefix(28)) + "…" : displayLabel
+                let clippedVal = (valueStr != displayLabel)
+                    ? (valueStr.count > 24 ? String(valueStr.prefix(24)) + "…" : valueStr)
+                    : ""
+                let dedupKey = "\(shortType)|\(clippedLabel)|\(clippedVal)|\(cx),\(cy)"
+                if seenKeys.insert(dedupKey).inserted {
+                    var entry = "[\(results.count + 1)] \(shortType)"
+                    if !clippedLabel.isEmpty {
+                        entry += " \"\(clippedLabel)\""
+                    }
+                    if !clippedVal.isEmpty {
+                        entry += " val=\(clippedVal)"
+                    }
+                    entry += " @(\(cx), \(cy))"
                     results.append(entry)
                 }
             }
@@ -705,7 +716,7 @@ extension ToolExecutor {
         if let children = obj["children"]?.arrayValue {
             for child in children {
                 guard results.count < limit else { break }
-                collectVisibleUIElements(node: child, into: &results, limit: limit)
+                collectVisibleUIElements(node: child, into: &results, seenKeys: &seenKeys, limit: limit)
             }
         }
     }
