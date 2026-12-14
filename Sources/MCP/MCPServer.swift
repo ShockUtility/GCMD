@@ -91,7 +91,7 @@ enum MCPServer {
             : "2025-03-26"
         let guide = "macOS 로컬 명령 실행(Xcode 빌드·Keychain 코드 서명 포함), "
             + "앱 실행·종료 및 WDA 제어·스크린샷 캡처를 담당하는 GCMD MCP 서버입니다. "
-            + "WDA 화면 조작(tap/swipe/type_text/wait)에는 `wda_act`를, 단순 화면 캡처에는 `wda_screenshot`을 사용하세요. "
+            + "WDA 화면 조작(tap/swipe/type_text/wait)과 스크린샷 캡처에는 `wda_act`를 사용하세요. "
             + "사용자가 추가 지시나 파라미터 없이 호출하면 `check_status` 도구를 호출해 현재 접속 상태를 반환하세요."
         return makeSuccessResponse(
             id: id,
@@ -158,12 +158,6 @@ enum MCPServer {
             let action = arguments["action"]?.stringValue ?? ""
             let target = arguments["target"]?.stringValue ?? ""
             return "\(action) · \(URL(filePath: target).lastPathComponent)"
-        case "wda_screenshot":
-            let rawURL = arguments["wda_url"]?.stringValue ?? ""
-            let hostLabel = URL(string: rawURL)?.host() ?? rawURL
-            let format = (arguments["format"]?.stringValue ?? "jpeg").lowercased()
-            let mode = (arguments["output_mode"]?.stringValue ?? "image").lowercased()
-            return "\(hostLabel) (\(format), \(mode))"
         case "wda_act":
             let rawURL = arguments["wda_url"]?.stringValue ?? ""
             let hostLabel = URL(string: rawURL)?.host() ?? rawURL

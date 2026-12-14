@@ -162,7 +162,7 @@ final class WDAScreenshotStore: @unchecked Sendable {
     }
 }
 
-/// `ToolExecutor`의 WebDriverAgent(WDA) 스크린샷 조회(`wda_screenshot`) 및 공용 WDA 유틸리티 확장입니다.
+/// `ToolExecutor`의 WebDriverAgent(WDA) 스크린샷 캡처 및 공용 WDA 유틸리티 확장입니다.
 extension ToolExecutor {
     enum WDAScreenshotFormat: String {
         case jpeg
@@ -255,81 +255,6 @@ extension ToolExecutor {
         let id: String
         let path: String
         let isManagedTempFile: Bool
-    }
-
-    static func executeWDAScreenshot(arguments: [String: JSONValue], port: UInt16 = MCPHTTPServer.defaultPort) -> JSONValue {
-        guard let rawURL = arguments["wda_url"]?.stringValue,
-              !rawURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            return toolResult(text: "필수 인자 'wda_url'이 누락되었습니다.", isError: true)
-        }
-
-        let sessionID = arguments["session_id"]?.stringValue
-        guard let targetURL = buildWDAScreenshotURL(rawURL: rawURL, sessionID: sessionID) else {
-            return toolResult(text: "유효하지 않은 WDA URL입니다(http/https만 허용): \(rawURL)", isError: true)
-        }
-
-        let formatRaw = (arguments["format"]?.stringValue ?? "jpeg").lowercased()
-        guard let format = WDAScreenshotFormat(rawValue: formatRaw) else {
-            return toolResult(text: "지원하지 않는 format 값입니다(jpeg 또는 png): \(formatRaw)", isError: true)
-        }
-
-        let outputModeRaw = (arguments["output_mode"]?.stringValue ?? "image").lowercased()
-        guard let outputMode = WDAOutputMode(rawValue: outputModeRaw) else {
-            return toolResult(text: "지원하지 않는 output_mode 값입니다(image, file, both): \(outputModeRaw)", isError: true)
-        }
-
-        let maxDimension = wdaClamp(arguments["max_dimension"]?.intValue ?? 1280, min: 0, max: 4096)
-        let quality = wdaClamp(arguments["quality"]?.intValue ?? 80, min: 10, max: 100)
-        let timeoutSeconds = wdaClamp(arguments["timeout_seconds"]?.intValue ?? 15, min: 3, max: 60)
-
-        let capture: WDAScreenshotCaptureOutcome
-        switch captureWDAScreenshot(
-            targetURL: targetURL,
-            format: format,
-            outputMode: outputMode,
-            maxDimension: maxDimension,
-            quality: quality,
-            timeoutSeconds: timeoutSeconds,
-            rawSavePath: arguments["save_path"]?.stringValue,
-            port: port
-        ) {
-        case .success(let outcome):
-            capture = outcome
-        case .failure(let error):
-            return toolResult(text: error.text, isError: true)
-        }
-
-        switch capture.outputMode {
-        case .image:
-            let caption = "WDA screenshot captured (\(capture.dimensionLabel), \(capture.encoded.format.mimeType), \(capture.sizeLabel))"
-            return toolResult(
-                content: [
-                    imageContent(base64Data: capture.encoded.data.base64EncodedString(), mimeType: capture.encoded.format.mimeType),
-                    textContent(caption)
-                ],
-                isError: false
-            )
-        case .file:
-            let pathText = capture.savedPath ?? ""
-            var caption = "Saved WDA screenshot: \(pathText) (\(capture.dimensionLabel), \(capture.encoded.format.mimeType), \(capture.sizeLabel))"
-            if let imageURL = capture.imageURL {
-                caption += "\nURL: \(imageURL)"
-            }
-            return toolResult(text: caption, isError: false)
-        case .both:
-            let pathText = capture.savedPath ?? ""
-            var caption = "WDA screenshot captured & saved: \(pathText) (\(capture.dimensionLabel), \(capture.encoded.format.mimeType), \(capture.sizeLabel))"
-            if let imageURL = capture.imageURL {
-                caption += "\nURL: \(imageURL)"
-            }
-            return toolResult(
-                content: [
-                    imageContent(base64Data: capture.encoded.data.base64EncodedString(), mimeType: capture.encoded.format.mimeType),
-                    textContent(caption)
-                ],
-                isError: false
-            )
-        }
     }
 
     static func captureWDAScreenshot(

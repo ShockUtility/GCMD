@@ -13,8 +13,6 @@ enum ToolExecutor {
             return executeRunCommand(arguments: arguments)
         case "manage_app":
             return executeManageApp(arguments: arguments)
-        case "wda_screenshot":
-            return executeWDAScreenshot(arguments: arguments, port: port)
         case "wda_act":
             return executeWDAAct(arguments: arguments, port: port)
         default:
